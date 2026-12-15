@@ -6,6 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta http-equiv="Cache-Control" content="no-store">
 <title>ARK — ночной забег</title>
 
 <!--
@@ -614,7 +615,7 @@ body.hudOn #fpsBox{top:calc(86px + var(--sat));left:auto;right:calc(10px + var(-
   <div class="ovbot">
   <button class="btn" id="againBtn">ЕЩЁ РАЗ</button>
   <button class="btn ghost" id="overMenuBtn">В МЕНЮ</button>
-  <div style="color:#565b6e;font-size:10px;letter-spacing:.08em;margin-top:2px;text-align:center">ARK v38.4.0</div>
+  <div style="color:#565b6e;font-size:10px;letter-spacing:.08em;margin-top:2px;text-align:center">ARK v38.5.0</div>
   </div>
 </div>
 
@@ -3605,7 +3606,7 @@ function drawScene(){
   ctx.textAlign = 'right';
   ctx.textBaseline = 'bottom';
   // ARK-CANARY-9F41: оригинальный код игры ARK, авторская копия.
-  ctx.fillText('ARK v38.4.0', W - 10, H - 12);
+  ctx.fillText('ARK v38.5.0', W - 10, H - 12);
 }
 
 // слой города рисуется в offscreen-канвас один раз и дальше каждый кадр
@@ -4975,8 +4976,8 @@ function parseBoard(txt){
 }
 function reqOpts(ms, isPost, payload){
   var o = {};
-  if (isPost){ o.method = 'POST'; o.body = '__data=' + encodeURIComponent(payload);
-    o.headers = { 'Content-Type': 'application/x-www-form-urlencoded' }; }
+  if (isPost){ o.method = 'POST'; o.body = payload;
+    o.headers = { 'Content-Type': 'application/json' }; }
   if (window.AbortController){
     try{
       var c = new AbortController();
@@ -4989,13 +4990,27 @@ function reqOpts(ms, isPost, payload){
 function fetchBoard(cb){
   var done = false;
   function finish(ok, b){ if (done) return; done = true; cb(ok, b); }
-  try{
-    fetch(TOP_URL, reqOpts(7000, false)).then(function(r){ return r.text(); }).then(function(t){
-      var b = parseBoard(t);
-      if (b.length){ boardCache = b; sSet('ark_bc_n', JSON.stringify(b)); }
-      finish(true, b);
-    }, function(){ finish(false, null); });
-  }catch(e){ finish(false, null); }
+  var tries = 0;
+  function attempt(){
+    tries++;
+    try{
+      fetch(TOP_URL, reqOpts(7000, false)).then(function(r){
+        if (!r.ok){ if (tries < 3) setTimeout(attempt, 400); else finish(false, null); return; }
+        return r.text();
+      }).then(function(t){
+        if (t === undefined) return;
+        var b = parseBoard(t);
+        if (t && t.length && !b.length){
+          // сервер ответил не JSON — сбой связи, а не пустой топ: не пишем поверх чужих записей
+          if (tries < 3) setTimeout(attempt, 400); else finish(false, null);
+          return;
+        }
+        if (b.length){ boardCache = b; sSet('ark_bc_n', JSON.stringify(b)); }
+        finish(true, b);
+      }, function(){ if (tries < 3) setTimeout(attempt, 400); else finish(false, null); });
+    }catch(e){ finish(false, null); }
+  }
+  attempt();
   setTimeout(function(){ finish(false, null); }, 7500); // страховка без AbortController
 }
 // отправка рекорда: максимум по нику в едином топе.
@@ -5015,7 +5030,8 @@ function pushScore(name, score, cb){
     board.sort(function(a, c){ return c.s - a.s; });
     board = board.slice(0, 100);
     try{
-      fetch(TOP_URL, reqOpts(8000, true, JSON.stringify(board))).then(function(){
+      fetch(TOP_URL, reqOpts(8000, true, JSON.stringify(board))).then(function(r){
+        if (!r.ok){ cb(false, board, 'сервер отклонил запись (HTTP ' + r.status + ')'); return; }
         boardCache = board; sSet('ark_bc_n', JSON.stringify(board));
         cb(true, board);
       }, function(){ cb(false, board); });
@@ -5536,7 +5552,7 @@ requestAnimationFrame(frame);
     }
     return t;
   }
-  if (hashAll() !== 92569026){
+  if (hashAll() !== 1005043618){
     var w = document.createElement('div');
     w.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(5,5,10,.96);color:#fff;' +
       'display:flex;align-items:center;justify-content:center;text-align:center;' +
