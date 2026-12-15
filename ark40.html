@@ -614,7 +614,7 @@ body.hudOn #fpsBox{top:calc(86px + var(--sat));left:auto;right:calc(10px + var(-
   <div class="ovbot">
   <button class="btn" id="againBtn">ЕЩЁ РАЗ</button>
   <button class="btn ghost" id="overMenuBtn">В МЕНЮ</button>
-  <div style="color:#565b6e;font-size:10px;letter-spacing:.08em;margin-top:2px;text-align:center">ARK v38.3.0</div>
+  <div style="color:#565b6e;font-size:10px;letter-spacing:.08em;margin-top:2px;text-align:center">ARK v38.4.0</div>
   </div>
 </div>
 
@@ -3605,7 +3605,7 @@ function drawScene(){
   ctx.textAlign = 'right';
   ctx.textBaseline = 'bottom';
   // ARK-CANARY-9F41: оригинальный код игры ARK, авторская копия.
-  ctx.fillText('ARK v38.3.0', W - 10, H - 12);
+  ctx.fillText('ARK v38.4.0', W - 10, H - 12);
 }
 
 // слой города рисуется в offscreen-канвас один раз и дальше каждый кадр
@@ -4947,8 +4947,8 @@ document.getElementById('menuBtn').addEventListener('click', function(){
 var runBestBefore = 0; // рекорд до начала текущего забега
 var BDCAT = 'n';       // единый топ: одна категория для всех плотностей
 // единый топ: одна точка данных для всех игроков и всех плотностей
-var TOP_URL = 'https://textdb.dev/api/data/ark-night-run-top-v2-e4b7c1a9';
-if (sGet('ark_topver') !== '6'){ try{ localStorage.removeItem('ark_bc_n'); }catch(e){} sSet('ark_topver', '6'); }
+var TOP_URL = 'https://textdb.dev/api/data/ark-night-run-top-v3-k7d2f9a4';
+if (sGet('ark_topver') !== '7'){ try{ localStorage.removeItem('ark_bc_n'); }catch(e){} sSet('ark_topver', '7'); }
 var boardCache = [];
 try { var a = JSON.parse(sGet('ark_bc_n')) || []; if (Array.isArray(a)) boardCache = a; } catch(e){}
 
@@ -5536,7 +5536,7 @@ requestAnimationFrame(frame);
     }
     return t;
   }
-  if (hashAll() !== 2377826930){
+  if (hashAll() !== 92569026){
     var w = document.createElement('div');
     w.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(5,5,10,.96);color:#fff;' +
       'display:flex;align-items:center;justify-content:center;text-align:center;' +
