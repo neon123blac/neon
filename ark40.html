@@ -615,7 +615,7 @@ body.hudOn #fpsBox{top:calc(86px + var(--sat));left:auto;right:calc(10px + var(-
   <div class="ovbot">
   <button class="btn" id="againBtn">ЕЩЁ РАЗ</button>
   <button class="btn ghost" id="overMenuBtn">В МЕНЮ</button>
-  <div style="color:#565b6e;font-size:10px;letter-spacing:.08em;margin-top:2px;text-align:center">ARK v38.7.0</div>
+  <div style="color:#565b6e;font-size:10px;letter-spacing:.08em;margin-top:2px;text-align:center">ARK v38.8.0</div>
   </div>
 </div>
 
@@ -3606,7 +3606,7 @@ function drawScene(){
   ctx.textAlign = 'right';
   ctx.textBaseline = 'bottom';
   // ARK-CANARY-9F41: оригинальный код игры ARK, авторская копия.
-  ctx.fillText('ARK v38.7.0', W - 10, H - 12);
+  ctx.fillText('ARK v38.8.0', W - 10, H - 12);
 }
 
 // слой города рисуется в offscreen-канвас один раз и дальше каждый кадр
@@ -4453,6 +4453,7 @@ function drawGuard(){
 // Переключение экранов меню/игра/пауза, обновление счёта и рекорда на экране.
 // ══════════════════════════════════════════════════════════════════
 // ---------- UI ----------
+var lbTimer = null;
 function show(id){
   ['start', 'pause', 'over', 'shop', 'leaders', 'inv', 'caseView', 'setp'].forEach(function(p){
     // класс home держит раскладку главного экрана: колонка кнопок слева
@@ -4460,7 +4461,14 @@ function show(id){
   });
   document.getElementById('hud').className = (id === null) ? 'show' : '';
   document.body.classList.toggle('hudOn', id === null);
-  if (typeof boardAuto === 'function') boardAuto(id === 'leaders');
+  // автообновление топа раз в 30 секунд, пока открыто окно «ЛИДЕРЫ»
+  if (id === 'leaders'){
+    if (!lbTimer) lbTimer = setInterval(function(){
+      var p = document.getElementById('leaders');
+      if (!p || p.className.indexOf('hidden') >= 0) return;
+      refreshBoardUI(true); // тихо: без надписи «обновляю…»
+    }, 30000);
+  } else if (lbTimer){ clearInterval(lbTimer); lbTimer = null; }
 }
 function setPause(on){
   if (on && S.mode === 'run'){ S.mode = 'pause'; show('pause'); }
@@ -4950,6 +4958,7 @@ var runBestBefore = 0; // рекорд до начала текущего заб
 var BDCAT = 'n';       // единый топ: одна категория для всех плотностей
 // единый топ: одна точка данных для всех игроков и всех плотностей
 var TOP_URL = 'https://textdb.dev/api/data/ark-night-run-top-v3-k7d2f9a4';
+var TOP_ERR = ''; // последняя причина сбоя связи — показывается в строке статуса
 if (sGet('ark_topver') !== '7'){ try{ localStorage.removeItem('ark_bc_n'); }catch(e){} sSet('ark_topver', '7'); }
 var boardCache = [];
 try { var a = JSON.parse(sGet('ark_bc_n')) || []; if (Array.isArray(a)) boardCache = a; } catch(e){}
@@ -4996,32 +5005,33 @@ function fetchBoard(cb){
     tries++;
     try{
       fetch(TOP_URL, reqOpts(7000, false)).then(function(r){
-        if (!r.ok){ if (r.status === 404){ finish(true, []); return; } if (tries < 3) setTimeout(attempt, 400); else finish(false, null); return; }
+        if (r.status === 404){ TOP_ERR = ''; finish(true, []); return; } // ключ ещё не создан — топ пуст, его создаст первая запись
+        if (!r.ok){ TOP_ERR = 'HTTP ' + r.status; if (tries < 3) setTimeout(attempt, 400); else finish(false, null); return; }
+        TOP_ERR = '';
         return r.text();
       }).then(function(t){
         if (t === undefined) return;
         var b = parseBoard(t);
         if (t && t.length && !b.length){
-          // мусор от старого формата — читаем как пустой топ:
-          // первая же запись создаст корректный список
+          // мусор от старого формата записи — читаем как пустой топ: первая же запись перезапишет его списком
           finish(true, []);
           return;
         }
         if (b.length){ boardCache = b; sSet('ark_bc_n', JSON.stringify(b)); }
         finish(true, b);
-      }, function(){ if (tries < 3) setTimeout(attempt, 400); else finish(false, null); });
-    }catch(e){ finish(false, null); }
+      }, function(){ TOP_ERR = 'Failed to fetch'; if (tries < 3) setTimeout(attempt, 400); else finish(false, null); });
+    }catch(e){ TOP_ERR = 'Failed to fetch'; finish(false, null); }
   }
   attempt();
-  setTimeout(function(){ finish(false, null); }, 7500); // страховка без AbortController
+  setTimeout(function(){ if (!TOP_ERR) TOP_ERR = 'сервер не отвечает'; finish(false, null); }, 7500); // страховка без AbortController
 }
 // отправка рекорда: максимум по нику в едином топе.
 // Прогнал меньше своего рекорда — топ не трогаем
 function pushScore(name, score, cb){
   fetchBoard(function(ok, b){
-    // запись не ждёт успешного чтения: если сервер не ответил, пишем
-    // из локальной копии (или с нуля) — иначе ключ не создастся никогда
-    var board = (b && b.length ? b.slice() : (boardCache.length ? boardCache.slice() : [])), nm = String(name).trim().slice(0, 12), i, found = false;
+    // запись не ждёт успешного чтения: если сервер не отдал топ — пишем свой рекорд,
+    // иначе ключ топа никогда не создастся (тупик «нет связи» навсегда)
+    var board = (ok && b ? b : []).slice(), nm = String(name).trim().slice(0, 12), i, found = false;
     for (i = 0; i < board.length; i++){
       if (String(board[i].n).toLowerCase() === nm.toLowerCase()){
         if (board[i].d && board[i].d !== DEV_ID){ cb(false, null, 'Этот ник уже занят другим устройством'); return; }
@@ -5032,18 +5042,18 @@ function pushScore(name, score, cb){
     if (!found) board.push({ n: nm, s: score, d: DEV_ID });
     board.sort(function(a, c){ return c.s - a.s; });
     board = board.slice(0, 100);
-    var pTries = 0;
-    function pAttempt(){
-      pTries++;
+    var body = JSON.stringify(board), wt = 0;
+    function wAttempt(){
+      wt++;
       try{
-        fetch(TOP_URL, reqOpts(8000, true, JSON.stringify(board))).then(function(r){
-          if (!r.ok){ if (pTries < 3) setTimeout(pAttempt, 400); else cb(false, board, 'сервер отклонил запись (HTTP ' + r.status + ')'); return; }
+        fetch(TOP_URL, reqOpts(8000, true, body)).then(function(r){
+          if (!r.ok){ if (wt < 3) setTimeout(wAttempt, 400); else cb(false, board, 'сервер отклонил запись (HTTP ' + r.status + ')'); return; }
           boardCache = board; sSet('ark_bc_n', JSON.stringify(board));
           cb(true, board);
-        }, function(){ if (pTries < 3) setTimeout(pAttempt, 400); else cb(false, board); });
+        }, function(){ if (wt < 3) setTimeout(wAttempt, 400); else cb(false, board); });
       }catch(e){ cb(false, board); }
     }
-    pAttempt();
+    wAttempt();
   });
 }
 var MEDALS = ['🥇', '🥈', '🥉'];
@@ -5096,15 +5106,15 @@ function renderOnlineBoard(){
   if (!html) html = '<div style="color:#6d7284;text-align:center;padding:14px 0">Пока пусто — стань первым!</div>';
   document.getElementById('boardList').innerHTML = html;
 }
-function refreshBoardUI(note, quiet){
+function refreshBoardUI(quiet){
   var st = document.getElementById('boardStatus');
-  if (st && !quiet) st.textContent = note || 'обновляю единый онлайн-топ…';
+  if (st && !quiet) st.textContent = 'обновляю единый онлайн-топ…';
   renderOnlineBoard();
   fetchBoard(function(ok){
     if (!ok){
       renderOnlineBoard();
       var st2 = document.getElementById('boardStatus');
-      if (st2) st2.textContent = 'нет связи — показан сохранённый топ';
+      if (st2) st2.textContent = 'нет связи (' + (TOP_ERR || 'сервер не отвечает') + ') — показан сохранённый топ';
       return;
     }
     // досылаем реальный рекорд устройства, если в топе он ниже
@@ -5114,12 +5124,6 @@ function refreshBoardUI(note, quiet){
       if (st2) st2.textContent = 'единый топ · игроков: ' + boardCache.length;
     });
   });
-}
-// автообновление: пока открыто окно «ЛИДЕРЫ», топ сам обновляется раз в 30 секунд
-var boardAutoT = null;
-function boardAuto(on){
-  if (on && !boardAutoT) boardAutoT = setInterval(function(){ refreshBoardUI(null, true); }, 30000);
-  else if (!on && boardAutoT){ clearInterval(boardAutoT); boardAutoT = null; }
 }
 document.getElementById('leadersBtn').addEventListener('click', function(){ refreshBoardUI(); show('leaders'); });
 document.getElementById('refreshBtn').addEventListener('click', function(){ refreshBoardUI(); });
@@ -5486,20 +5490,21 @@ requestAnimationFrame(frame);
         st.textContent = 'Ник: 2–12 символов — буквы, цифры, пробел, _ или -';
         return;
       }
-      st.textContent = 'Проверяю ник…';
+      // ник действует сразу и офлайн: сохраняем на устройстве и пускаем играть,
+      // регистрация в топе идёт в фоне и повторится сама, когда появится связь
+      try{ localStorage.setItem('ark_name', name); localStorage.setItem('ark_nick_v2','1'); }catch(e){}
+      document.getElementById('nickGate').style.display = 'none';
+      st.textContent = '';
       fetchBoard(function(ok, bd){
         if (ok && nickTaken(name, bd)){
+          sSet('ark_name',''); sSet('ark_nick_v2','');
+          document.getElementById('nickGate').style.display = 'flex';
           st.textContent = 'Ник «' + name + '» уже занят другим игроком — придумай другой';
           return;
         }
-        st.textContent = 'Регистрирую в топе…';
-        pushScore(name, 0, function(ok2, b2, msg){
-          if (ok2 && b2){
-            try{ localStorage.setItem('ark_name', name); localStorage.setItem('ark_nick_v2','1'); }catch(e){}
-            document.getElementById('nickGate').style.display = 'none';
-          } else {
-            st.textContent = msg || 'Нет связи — попробуй ещё раз';
-          }
+        if (!ok) return; // нет связи — ник уже сохранён, досыл сделает syncBestToBoard
+        pushScore(name, 0, function(ok2, b2){
+          if (ok2 && b2) renderOnlineBoard();
         });
       });
     }
@@ -5566,7 +5571,7 @@ requestAnimationFrame(frame);
     }
     return t;
   }
-  if (hashAll() !== 3422362111){
+  if (hashAll() !== 880067243){
     var w = document.createElement('div');
     w.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(5,5,10,.96);color:#fff;' +
       'display:flex;align-items:center;justify-content:center;text-align:center;' +
