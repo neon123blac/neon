@@ -577,7 +577,7 @@ body.hudOn #fpsBox{top:calc(86px + var(--sat));left:auto;right:calc(10px + var(-
     <button class="btn ghost" id="invBtn">ИНВЕНТАРЬ</button>
     <button class="btn ghost" id="leadersBtn">ЛИДЕРЫ</button>
     <button class="btn ghost" id="setBtn1">НАСТРОЙКИ</button>
-    <button class="btn ghost" id="loginBtn" onclick="if(window.openNickPanel)openNickPanel();else{var p=document.getElementById('nickp');if(p){p.classList.remove('hidden');var i=document.getElementById('nickpInp');if(i){try{i.value=localStorage.getItem('ark_name')||''}catch(e){}}}}" ontouchstart="if(window.openNickPanel)openNickPanel();else{var p=document.getElementById('nickp');if(p){p.classList.remove('hidden');var i=document.getElementById('nickpInp');if(i){try{i.value=localStorage.getItem('ark_name')||''}catch(e){}}}}">ВОЙТИ</button>
+    <button class="btn ghost" id="loginBtn" onclick="openNickPanel()">ВОЙТИ</button>
     </div>
     <div class="hbot">
     <div class="stats">Рекорд: <b id="bestStart">0</b> &nbsp;·&nbsp; Монеты: <b id="coinsStart">0</b></div>
@@ -616,7 +616,7 @@ body.hudOn #fpsBox{top:calc(86px + var(--sat));left:auto;right:calc(10px + var(-
   <div class="ovbot">
   <button class="btn" id="againBtn">ЕЩЁ РАЗ</button>
   <button class="btn ghost" id="overMenuBtn">В МЕНЮ</button>
-  <div style="color:#565b6e;font-size:10px;letter-spacing:.08em;margin-top:2px;text-align:center">ARK v39.7.0</div>
+  <div style="color:#565b6e;font-size:10px;letter-spacing:.08em;margin-top:2px;text-align:center">ARK v39.8.0</div>
   </div>
 </div>
 
@@ -695,11 +695,11 @@ body.hudOn #fpsBox{top:calc(86px + var(--sat));left:auto;right:calc(10px + var(-
   <div class="sub">НИК ПОЯВИТСЯ В ОБЩЕМ ОНЛАЙН-ТОПЕ</div>
   <div style="flex:1 1 auto;display:flex;flex-direction:column;justify-content:center;padding:0 26px">
     <input id="nickpInp" maxlength="12" placeholder="Придумай ник" autocomplete="off">
-    <button class="btn" id="nickpOk" style="width:100%;margin-top:14px;min-height:58px" onclick="if(window.confirmNickPanel)confirmNickPanel()">ПОДТВЕРДИТЬ</button>
+    <button class="btn" id="nickpOk" style="width:100%;margin-top:14px;min-height:58px">ПОДТВЕРДИТЬ</button>
     <div id="nickpMsg" style="color:#9aa0b4;font-size:13px;text-align:center;margin-top:10px;min-height:18px"></div>
   </div>
   <div style="flex:0 0 auto;padding:0 26px calc(18px + var(--sab))">
-    <button class="btn ghost" id="nickpBack" style="width:100%" onclick="if(window.show)show('start');else{var p=document.getElementById('nickp');if(p)p.classList.add('hidden')}">НАЗАД</button>
+    <button class="btn ghost" id="nickpBack" style="width:100%">НАЗАД</button>
   </div>
 </div>
 
@@ -3620,7 +3620,7 @@ function drawScene(){
   ctx.textAlign = 'right';
   ctx.textBaseline = 'bottom';
   // ARK-CANARY-9F41: оригинальный код игры ARK, авторская копия.
-  ctx.fillText('ARK v39.7.0', W - 10, H - 12);
+  ctx.fillText('ARK v39.8.0', W - 10, H - 12);
 }
 
 // слой города рисуется в offscreen-канвас один раз и дальше каждый кадр
@@ -4469,7 +4469,7 @@ function drawGuard(){
 // ---------- UI ----------
 var lbTimer = null;
 function show(id){
-  ['start', 'pause', 'over', 'shop', 'leaders', 'inv', 'caseView', 'setp,'nickp'], 'nickp'].forEach(function(p){
+  ['start', 'pause', 'over', 'shop', 'leaders', 'inv', 'caseView', 'setp', 'nickp'].forEach(function(p){
     // класс home держит раскладку главного экрана: колонка кнопок слева
     var el = document.getElementById(p); if (!el) return;
     el.className = (p === id) ? 'panel' + (p === 'start' ? ' home' : '') : 'panel hidden';
@@ -4878,9 +4878,6 @@ document.getElementById('setBtn1').addEventListener('click', function(){ setFrom
 
 // ═══ БЛОК 26.6: ОКНО НИКА ИЗ МЕНЮ (как остальные кнопки) ═══
 window.openNickPanel = function(){
-  var now = Date.now();
-  if (window.__nickpOpenAt && now - window.__nickpOpenAt < 500) return;
-  window.__nickpOpenAt = now;
   var inp = document.getElementById('nickpInp');
   var msg = document.getElementById('nickpMsg');
   if (msg) msg.textContent = '';
@@ -4889,10 +4886,7 @@ window.openNickPanel = function(){
     inp.value = nm;
     setTimeout(function(){ try{ inp.focus(); }catch(e){} }, 60);
   }
-  try{ show('nickp'); }catch(e){
-    var p = document.getElementById('nickp');
-    if (p){ p.classList.remove('hidden'); p.style.display = 'flex'; }
-  }
+  show('nickp');
 };
 document.getElementById('nickpBack').addEventListener('click', function(){ show('start'); });
 function confirmNickPanel(){
@@ -4903,8 +4897,6 @@ function confirmNickPanel(){
     if (msg) msg.textContent = 'Ник: 2–12 символов — буквы, цифры, пробел, _ или -';
     return;
   }
-  if (window.__nickpLock) return;
-  window.__nickpLock = 1;
   try{ localStorage.setItem('ark_name', name); localStorage.setItem('ark_nick_v2','1'); }catch(e){}
   if (window.updLoginBtn) window.updLoginBtn();
   if (msg) msg.textContent = 'Ник сохранён — регистрация в топе в фоне';
@@ -4917,24 +4909,11 @@ function confirmNickPanel(){
     if (!ok) return;
     pushScore(name, 0, function(ok2, b2){ if (ok2 && b2) renderOnlineBoard(); });
   });
-  setTimeout(function(){ if (msg) msg.textContent = ''; window.__nickpLock = 0; show('start'); }, 700);
+  setTimeout(function(){ if (msg) msg.textContent = ''; show('start'); }, 700);
 }
 document.getElementById('nickpOk').addEventListener('click', confirmNickPanel);
 document.getElementById('nickpInp').addEventListener('keydown', function(e){ if (e.key === 'Enter') confirmNickPanel(); });
-window.showNickGate = function(){
-  if (window.openNickPanel) { window.openNickPanel(); return; }
-  var g = document.getElementById('nickGate');
-  if (!g) return;
-  g.style.display = 'flex';
-  var st = document.getElementById('nickStatus');
-  if (st) st.textContent = '';
-  var inp = document.getElementById('nickInp');
-  if (inp){
-    var nm0 = ''; try{ nm0 = localStorage.getItem('ark_name') || ''; }catch(e){}
-    inp.value = nm0;
-    setTimeout(function(){ try{ inp.focus(); }catch(e){} }, 60);
-  }
-};
+window.showNickGate = function(){ if (window.openNickPanel) window.openNickPanel(); else if (typeof show === 'function') show('nickp'); };
 window.updLoginBtn = function(){
   var b = document.getElementById('loginBtn'); if (!b) return;
   var nm = ''; try{ nm = localStorage.getItem('ark_name') || ''; }catch(e){}
@@ -4942,15 +4921,7 @@ window.updLoginBtn = function(){
 };
 window.updLoginBtn();
 setInterval(window.updLoginBtn, 1000);
-(function(){
-  function openNickFromMenu(e){
-    var t = e.target;
-    if (!t || !t.closest || !t.closest('#loginBtn')) return;
-    if (window.openNickPanel) window.openNickPanel(); // клик не гасим — касание доходит до кнопки
-  }
-  document.addEventListener('click', openNickFromMenu, true);
-  document.addEventListener('touchend', openNickFromMenu, { capture: true, passive: true });
-})();
+
 document.getElementById('setBtn2').addEventListener('click', function(){ setFrom = 'pause'; show('setp'); });
 document.getElementById('setBackBtn').addEventListener('click', function(){
   document.getElementById('bestStart').textContent = finNum(S.best);
@@ -5545,19 +5516,7 @@ requestAnimationFrame(frame);
   function ready(fn){ if (document.readyState !== 'loading') fn(); else document.addEventListener('DOMContentLoaded', fn); }
   // один ник на устройство: экран ника показывается сразу после согласия,
   // если на этом устройстве ник ещё не зарегистрирован
-  window.showNickGate = function(){
-    var g = document.getElementById('nickGate');
-    if (!g) return;
-    g.style.display = 'flex';
-    var st = document.getElementById('nickStatus');
-    if (st) st.textContent = '';
-    var inp = document.getElementById('nickInp');
-    if (inp){
-      var nm0 = ''; try{ nm0 = localStorage.getItem('ark_name') || ''; }catch(e){}
-      inp.value = nm0;
-      setTimeout(function(){ try{ inp.focus(); }catch(e){} }, 60);
-    }
-  };
+  window.showNickGate = function(){ if (window.openNickPanel) window.openNickPanel(); else if (typeof show === 'function') show('nickp'); };
   ready(function(){
     var t = document.getElementById('tos'); if (!t) return;
     var c = document.getElementById('tosChk'), b = document.getElementById('tosBtn');
@@ -5671,7 +5630,7 @@ requestAnimationFrame(frame);
     }
     return t;
   }
-  if (hashAll() !== 410793953){
+  if (hashAll() !== 1765414217){
     var w = document.createElement('div');
     w.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(5,5,10,.96);color:#fff;' +
       'display:flex;align-items:center;justify-content:center;text-align:center;' +
