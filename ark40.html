@@ -92,6 +92,9 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--bg);
   -webkit-user-select:none;user-select:none;touch-action:manipulation}
 .seg button.sel{border-color:var(--red);background:#2a1015;color:#fff;
   box-shadow:0 0 0 2px rgba(224,49,63,.4)}
+/* блок плотности: 7 кнопок — переносятся по 3 в ряд, без наложений */
+#densSeg{flex-wrap:wrap}
+#densSeg button{flex:0 0 calc((100% - 16px)/3);font-size:clamp(11px,3.1vw,14px);padding:clamp(10px,2.2vh,16px) 2px}
 
 /* редкости скинов */
 .rar{font-size:10px;font-weight:800;letter-spacing:.08em;padding:2px 8px;
@@ -676,7 +679,7 @@ body.hudOn #fpsBox{top:calc(86px + var(--sat));left:auto;right:calc(10px + var(-
     <div class="sgroup">
       <div class="gcap">ПЛОТНОСТЬ ПРЕПЯТСТВИЙ</div>
       <div class="seg" id="densSeg">
-        <button data-d="n">ОБЫЧНАЯ</button><button data-d="m">ПЛОТНАЯ</button><button data-d="x">МАКСИМУМ</button><button data-d="e">ЭКСТРИМ</button><button data-d="h">АД</button>
+        <button data-d="a">ЛЕГКАЯ</button><button data-d="n">ОБЫЧНАЯ</button><button data-d="m">ПЛОТНАЯ</button><button data-d="x">МАКСИМУМ</button><button data-d="e">ЭКСТРИМ</button><button data-d="h">АД</button><button data-d="i">ХАОС</button>
       </div>
       <div id="densHint" style="color:#6d7284;font-size:11px;padding-top:6px"></div>
     </div>
@@ -1070,21 +1073,22 @@ var SLIDE_T = 0.55, INV_T = 1.5, GUARD_T = 7.0;
 // события сыплются каждые 0.07 с, скорость максимальная — дальше проходит
 // только игрок с реакцией на грани человеческой
 var DENSITY_CAP = 11;       // максимальный множитель плотности — стена к 1500 м
-// плотность из настроек: n — обычная, m — плотная, x — максимум (до упора)
+// плотность из настроек: a — лёгкая, n — обычная, m — плотная, x — максимум, e — экстрим, h — ад, i — хаос
 var DENSE = sGet('ark_dens') || 'n';
-if (DENSE !== 'm' && DENSE !== 'x' && DENSE !== 'e' && DENSE !== 'h') DENSE = 'n';
+if (DENSE !== 'a' && DENSE !== 'm' && DENSE !== 'x' && DENSE !== 'e' && DENSE !== 'h' && DENSE !== 'i') DENSE = 'n';
 // ═══════════ УРОВНИ ПЛОТНОСТИ: ОТКРЫТИЕ ПО ДИСТАНЦИИ ═══════════
 // ОБЫЧНАЯ открыта сразу. ПЛОТНАЯ — рекорд 500 м на обычной.
 // МАКСИМУМ — 1500 м на плотной. ЭКСТРИМ — 4000 м на максимальной.
 // АД — 10000 м на экстреме (цепочка ×~2.5). Закрытые уровни скрыты и в настройках,
 // и в топе до момента разблокировки.
-var DENS_NAME = { n: 'ОБЫЧНАЯ', m: 'ПЛОТНАЯ', x: 'МАКСИМУМ', e: 'ЭКСТРИМ', h: 'АД', e: 'ЭКСТРИМ', h: 'АД' };
+var DENS_NAME = { a: 'ЛЕГКАЯ', n: 'ОБЫЧНАЯ', m: 'ПЛОТНАЯ', x: 'МАКСИМУМ', e: 'ЭКСТРИМ', h: 'АД', i: 'ХАОС' };
 function densBest(cat){ return finNum(sGet('ark_best_' + cat)); }
 function densOpen(cat){
   if (cat === 'm') return densBest('n') >= 500;
   if (cat === 'x') return densBest('m') >= 1500;
   if (cat === 'e') return densBest('x') >= 4000;
   if (cat === 'h') return densBest('e') >= 10000;
+  if (cat === 'i') return densBest('h') >= 20000;
   return true;
 }
 function densSaveBest(cat, score){
@@ -1105,7 +1109,7 @@ if (!densOpen(DENSE)){ DENSE = 'n'; DENSE_MUL = 1; DENSE_TIME = 1; sSet('ark_den
 // флаг уже открытых уровней (без тостов при первой загрузке)
 if (!sGet('ark_densopen')){
   var _o0 = [];
-  ['m','x','e','h'].forEach(function(c){ if (densOpen(c)) _o0.push(c); });
+  ['m','x','e','h','i'].forEach(function(c){ if (densOpen(c)) _o0.push(c); });
   sSet('ark_densopen', _o0.join(',') || 'n');
 }
 // скрытие закрытых уровней в настройках и в топе
@@ -1119,21 +1123,22 @@ function densApplyVisibility(){
     else if (!densOpen('x')) dh.textContent = 'уровень МАКСИМУМ откроется после 1500 м на плотной';
     else if (!densOpen('e')) dh.textContent = 'уровень ЭКСТРИМ откроется после 4000 м на максимальной';
     else if (!densOpen('h')) dh.textContent = 'уровень АД откроется после 10000 м на экстреме';
+    else if (!densOpen('i')) dh.textContent = 'уровень ХАОС откроется после 20000 м на аду';
     else dh.textContent = 'все уровни плотности открыты';
   }
 }
 function densCheckNew(){
   var was = (sGet('ark_densopen') || 'n').split(',');
   var now = [], nm = [];
-  ['m','x','e','h'].forEach(function(c){
+  ['m','x','e','h','i'].forEach(function(c){
     if (densOpen(c)){ now.push(c); if (was.indexOf(c) < 0) nm.push(DENS_NAME[c]); }
   });
   if (nm.length){ sSet('ark_densopen', now.join(',')); densApplyVisibility(); }
   return nm.join(' и ');
 }
 densApplyVisibility();
-var DENSE_MUL = DENSE === 'h' ? 6 : (DENSE === 'e' ? 4.5 : (DENSE === 'x' ? 3 : (DENSE === 'm' ? 1.6 : 1)));
-var DENSE_TIME = DENSE === 'h' ? 0.34 : (DENSE === 'e' ? 0.42 : (DENSE === 'x' ? 0.5 : (DENSE === 'm' ? 0.75 : 1)));
+var DENSE_MUL = ({ a: 0.55, n: 1, m: 1.6, x: 3, e: 4.5, h: 6, i: 8 })[DENSE] || 1;
+var DENSE_TIME = ({ a: 1.7, n: 1, m: 0.75, x: 0.5, e: 0.42, h: 0.34, i: 0.26 })[DENSE] || 1;
 var DENSITY_GROW = 0.0062;  // плотность растёт ВСЮ дистанцию — потолок ровно к 1500 м
 var DENSITY_MIN_TIME = 0.18; // стартовая планка между событиями (сжимается к 1500 м — см. minTime)
 var ROOF_H = 2.0;           // крыша ТОВАРНОГО вагона — единственная, куда пускают с земли
@@ -1293,6 +1298,14 @@ function roofClear(lane, z0, z1){
   }
   return true;
 }
+// есть ли уже встречный поезд на этой линии — второй на ту же линию не ставим,
+// иначе новый поезд при спавне «съедал» старый прямо на глазах у игрока
+function oncomingOnLane(lane){
+  for (var i = 0; i < obstacles.length; i++){
+    if (obstacles[i].type === 'oncoming' && obstacles[i].lane === lane) return true;
+  }
+  return false;
+}
 function spawnRoofCoins(lane, z, n){
   for (var i = 0; i < n; i++){
     var cz = z + i * 2.1;
@@ -1401,15 +1414,13 @@ function spawnEventInner(z){
         l = others[j];
         var esc = (l === others[0]) ? others[1] : others[0];
         // у игрока полоса поезда должна быть чистой — это и есть правило отхода;
-        // дальнюю часть полосы поезд выметает: старые препятствия там убираем
-        if (laneClear(l, -1.5, 30) &&
+        // старые препятствия на пути НЕ удаляем: поезд снесёт их сам в момент контакта
+        if (laneClear(l, -1.5, 30) && !oncomingOnLane(l) &&
             (laneClear(esc, -1.5, 26) || laneClear(safe, -1.5, 26))) cand.push(l);
       }
       if (cand.length){
         var ocl = cand[(Math.random() * cand.length) | 0];
-        for (var rm = obstacles.length - 1; rm >= 0; rm--){
-          if (obstacles[rm].lane === ocl && obstacles[rm].z > 34) obstacles.splice(rm, 1);
-        }
+        // удаление при спавне убрано: оно и стирало препятствия, и убивало другие встречные поезда
         obstacles.push({ type: 'oncoming', lane: ocl, z: ONC_Z,
                          len: 10 + Math.random() * 8, v: 9 + Math.random() * 7, hornT: 0, done: false });
         beep(150, 0.5, 'sine', 0.05); // гудок издалека
@@ -1813,6 +1824,17 @@ function update(dt){
     // Убирается только когда хвост (z + len) уходит за камеру
     o.z -= S.speed * dt + (o.type === 'oncoming' ? o.v * dt : 0);
     if (o.z + o.len < -3) obstacles.splice(i, 1);
+  }
+  // встречный поезд сносит препятствия на своей линии ТОЛЬКО в момент контакта:
+  // перед ним ничего не исчезает — всё стоит на месте, пока нос поезда не дойдёт
+  for (i = 0; i < obstacles.length; i++){
+    var onc = obstacles[i];
+    if (onc.type !== 'oncoming') continue;
+    for (var ck = obstacles.length - 1; ck >= 0; ck--){
+      var cob = obstacles[ck];
+      if (cob === onc || cob.type === 'oncoming' || cob.lane !== onc.lane) continue;
+      if (cob.z >= onc.z - 0.4 && cob.z <= onc.z + onc.len) obstacles.splice(ck, 1);
+    }
   }
   // отметки прыжковых препятствий едут вместе с миром: тогда «z - отметка»
   // честно измеряет дистанцию между препятствиями на линии, а не замирает
@@ -4996,11 +5018,11 @@ document.querySelectorAll('#gfxSeg button').forEach(function(b){
 document.querySelectorAll('#densSeg button').forEach(function(b){
   b.addEventListener('click', function(){
     DENSE = b.getAttribute('data-d');
-    DENSE_MUL = DENSE === 'h' ? 6 : (DENSE === 'e' ? 4.5 : (DENSE === 'x' ? 3 : (DENSE === 'm' ? 1.6 : 1)));
-    DENSE_TIME = DENSE === 'h' ? 0.34 : (DENSE === 'e' ? 0.42 : (DENSE === 'x' ? 0.5 : (DENSE === 'm' ? 0.75 : 1)));
+    DENSE_MUL = ({ a: 0.55, n: 1, m: 1.6, x: 3, e: 4.5, h: 6, i: 8 })[DENSE] || 1;
+    DENSE_TIME = ({ a: 1.7, n: 1, m: 0.75, x: 0.5, e: 0.42, h: 0.34, i: 0.26 })[DENSE] || 1;
     sSet('ark_dens', DENSE);
     markSeg('densSeg', 'data-d', DENSE);
-    toastMsg('ПЛОТНОСТЬ: ' + ({ n: 'ОБЫЧНАЯ', m: 'ПЛОТНАЯ', x: 'МАКСИМУМ', e: 'ЭКСТРИМ', h: 'АД' })[DENSE] + ' — работает сразу');
+    toastMsg('ПЛОТНОСТЬ: ' + (DENS_NAME[DENSE] || 'ОБЫЧНАЯ') + ' — работает сразу');
     beep(400, 0.07, 'sine', 0.03);
   });
 });
@@ -5010,6 +5032,7 @@ document.getElementById('menuBtn').addEventListener('click', function(){
   if (S.mode !== 'pause') return;
   var score = Math.floor(S.dist);
   if (score > S.best) S.best = score;
+  kmAdd(score);
   S.totalCoins += S.coins; S.coins = 0;
   S.guard = null;
   saveGame();
@@ -5025,6 +5048,75 @@ document.getElementById('menuBtn').addEventListener('click', function(){
 // ══════════════════════════════════════════════════════════════════
 var runBestBefore = 0; // рекорд до начала текущего забега
 var BDCAT = 'n';       // единый топ: одна категория для всех плотностей
+// ═══ Километраж: копится со ВСЕХ забегов (любая плотность) и показывается
+// в топе правее метров. Досыл на сервер — порциями от 300 накопленных метров. ═══
+var KM_SLOTS = 12;
+var KM_BASE = 'ark-night-run-km-v1-s';
+var KM_SUF = '-q3m8w6c2';
+var kmCache = null;
+function kmKey(i){ return 'https://textdb.dev/api/data/' + KM_BASE + (i < 10 ? '0' + i : i) + KM_SUF; }
+function kmTotal(){ return finNum(sGet('ark_km_total')); }
+function kmSent(){ return finNum(sGet('ark_km_sent')); }
+function kmAdd(m){
+  if (!(m > 0)) return;
+  var t = kmTotal() + Math.floor(m);
+  sSet('ark_km_total', String(t));
+  if (t - kmSent() >= 300) kmFlush();
+}
+function kmFlush(){
+  var nm = sGet('ark_name');
+  if (!nm || !DEV_ID) return;
+  var total = kmTotal();
+  if (total - kmSent() < 300) return;
+  findMySlot(function(slot){
+    if (slot < 0) return;
+    kmPut(slot, { d: DEV_ID, n: nm, s: Math.floor(total / 10), t: Date.now() }, function(ok){
+      if (ok) sSet('ark_km_sent', String(total));
+    });
+  });
+}
+function kmPut(i, val, cb){
+  fetch(kmKey(i), reqOpts(8000, true, JSON.stringify(val))).then(function(r){ cb(!!r.ok); }, function(){ cb(false); });
+}
+function kmGet(i, cb){
+  fetch(kmKey(i), reqOpts(6000, false)).then(function(r){
+    if (r.status === 404){ cb(true, null); return; }
+    if (!r.ok){ cb(false, null); return; }
+    return r.text();
+  }).then(function(t){
+    if (t === undefined) return;
+    var d = null;
+    try{ if (t && t.length) d = JSON.parse(t); }catch(e){ d = null; }
+    if (d && d.d && d.n && typeof d.s === 'number') cb(true, d); else cb(true, null);
+  }, function(){ cb(false, null); });
+}
+function kmFetch(cb){
+  var done = false, out = [], got = 0, fails = 0;
+  function fin(ok){ if (done) return; done = true; if (ok) kmCache = out; if (cb) cb(ok); }
+  for (var i = 0; i < KM_SLOTS; i++){
+    (function(i){
+      kmGet(i, function(ok, d){
+        if (ok && d) out.push(d); else if (!ok) fails++;
+        got++;
+        if (got === KM_SLOTS) fin(fails < KM_SLOTS);
+      });
+    })(i);
+  }
+  setTimeout(function(){ fin(kmCache !== null); }, 7500);
+}
+function kmBadge(d){
+  var meters = 0, found = false;
+  if (kmCache && d){
+    for (var i = 0; i < kmCache.length; i++){
+      if (kmCache[i].d === d){ meters = kmCache[i].s * 10; found = true; break; }
+    }
+  }
+  if (!found && d === DEV_ID){ meters = kmTotal(); found = true; }
+  if (!found) return '';
+  var km = meters / 1000;
+  return ' <span style="color:#7cffb2;font-size:clamp(10px,2.8vw,12px);font-weight:700">· ' +
+    (km >= 100 ? Math.floor(km) : km.toFixed(2)) + ' км</span>';
+}
 // единый топ v41: каждый игрок пишет ТОЛЬКО в свою ячейку (слот) на textdb —
 // чужие записи перезаписать невозможно в принципе.
 var TOP_SLOTS = 12;
@@ -5223,7 +5315,7 @@ function renderOnlineBoard(){
     var me = DEV_ID && board[i].d === DEV_ID;
     html += '<div style="display:flex;justify-content:space-between;padding:6px 12px;border-radius:10px;margin:2px 0;background:' +
       (me ? 'rgba(224,49,63,.28);border:1px solid rgba(224,49,63,.5)' : (i % 2 ? 'rgba(255,255,255,.04)' : 'transparent')) +
-      '"><span>' + (i < 3 ? MEDALS[i] : (i + 1) + '.') + ' ' + board[i].n + '</span><b style="color:#ffd23e">' + board[i].s + ' м</b></div>';
+      '"><span>' + (i < 3 ? MEDALS[i] : (i + 1) + '.') + ' ' + board[i].n + '</span><span style="white-space:nowrap"><b style="color:#ffd23e">' + board[i].s + ' м</b>' + kmBadge(board[i].d) + '</span></div>';
   }
   if (!html) html = '<div style="color:#6d7284;text-align:center;padding:14px 0">Пока пусто — стань первым!</div>';
   document.getElementById('boardList').innerHTML = html;
@@ -5232,6 +5324,8 @@ function refreshBoardUI(quiet){
   var st = document.getElementById('boardStatus');
   if (st && !quiet) st.textContent = 'обновляю единый онлайн-топ…';
   renderOnlineBoard();
+  kmFetch(function(){ renderOnlineBoard(); });
+  kmFlush();
   fetchBoard(function(ok){
     if (!ok){
       renderOnlineBoard();
@@ -5324,6 +5418,7 @@ function sendRecord(name, score, cb){
 function autoSubmit(){
   var name = sGet('ark_name');
   var row = document.getElementById('autoTopStatus');
+  kmAdd(Math.floor(S.dist));
   if (!name){
     if (window.showNickGate) window.showNickGate();
     if (row) row.textContent = 'Сначала придумай ник';
@@ -5671,7 +5766,7 @@ requestAnimationFrame(frame);
     }
     return t;
   }
-  var CONST = 3704238772;
+  var CONST = 3965701878;
 
   if (hashAll() !== CONST){ kill(); return; }
   window.__ARK_SEAL = 'auth';
