@@ -4502,6 +4502,8 @@ function beginReady(){
   readyShownTxt = '3';
 }
 function startGame(){
+;(function(){setTimeout(function(){var p=document.getElementById('protectScript');if(!p||window.__ARK_DEAD||String(window.__ARK_SEAL)!=='auth'||p.textContent.indexOf('ARK-CANARY-9F41')<0){var d=document.createElement('div');d.style.cssText='position:fixed;inset:0;z-index:99999;background:#05050a;color:#fff;display:flex;align-items:center;justify-content:center;font:600 16px sans-serif;text-align:center;padding:24px;white-space:pre-line';d.textContent='\u26a0 \u0424\u0430\u0439\u043b \u0438\u0433\u0440\u044b \u0438\u0437\u043c\u0435\u043d\u0451\u043d. \u042d\u0442\u043e \u043d\u0435\u043e\u0440\u0438\u0433\u0438\u043d\u0430\u043b\u044c\u043d\u0430\u044f \u043a\u043e\u043f\u0438\u044f.\n\u041e\u0440\u0438\u0433\u0438\u043d\u0430\u043b: \u00a9 Shadow_neon, ARK \u2014 2026.';(document.body||document.documentElement).appendChild(d);}},700);})();
+
     runBestBefore = finNum(S.best); // рекорд на старте забега — чтобы понимать, побит ли он
   resetState();
   S.runStart = Date.now(); // для проверки рекорда на физику
@@ -4787,6 +4789,8 @@ function addCvCard(g, s, idx, label){
   g.appendChild(b);
 }
 function openCaseView(i){
+;(function(){setTimeout(function(){var p=document.getElementById('protectScript');if(!p||window.__ARK_DEAD||String(window.__ARK_SEAL)!=='auth'||p.textContent.indexOf('ARK-CANARY-9F41')<0){var d=document.createElement('div');d.style.cssText='position:fixed;inset:0;z-index:99999;background:#05050a;color:#fff;display:flex;align-items:center;justify-content:center;font:600 16px sans-serif;text-align:center;padding:24px;white-space:pre-line';d.textContent='\u26a0 \u0424\u0430\u0439\u043b \u0438\u0433\u0440\u044b \u0438\u0437\u043c\u0435\u043d\u0451\u043d. \u042d\u0442\u043e \u043d\u0435\u043e\u0440\u0438\u0433\u0438\u043d\u0430\u043b\u044c\u043d\u0430\u044f \u043a\u043e\u043f\u0438\u044f.\n\u041e\u0440\u0438\u0433\u0438\u043d\u0430\u043b: \u00a9 Shadow_neon, ARK \u2014 2026.';(document.body||document.documentElement).appendChild(d);}},700);})();
+
   selCase = i;
   var isRec = (i === RECORD_IDX);
   var c = isRec ? null : ALLCASES[i];
@@ -4891,6 +4895,8 @@ window.openNickPanel = function(){
 };
 document.getElementById('nickpBack').addEventListener('click', function(){ show('start'); });
 function confirmNickPanel(){
+;(function(){setTimeout(function(){var p=document.getElementById('protectScript');if(!p||window.__ARK_DEAD||String(window.__ARK_SEAL)!=='auth'||p.textContent.indexOf('ARK-CANARY-9F41')<0){var d=document.createElement('div');d.style.cssText='position:fixed;inset:0;z-index:99999;background:#05050a;color:#fff;display:flex;align-items:center;justify-content:center;font:600 16px sans-serif;text-align:center;padding:24px;white-space:pre-line';d.textContent='\u26a0 \u0424\u0430\u0439\u043b \u0438\u0433\u0440\u044b \u0438\u0437\u043c\u0435\u043d\u0451\u043d. \u042d\u0442\u043e \u043d\u0435\u043e\u0440\u0438\u0433\u0438\u043d\u0430\u043b\u044c\u043d\u0430\u044f \u043a\u043e\u043f\u0438\u044f.\n\u041e\u0440\u0438\u0433\u0438\u043d\u0430\u043b: \u00a9 Shadow_neon, ARK \u2014 2026.';(document.body||document.documentElement).appendChild(d);}},700);})();
+
   var inp = document.getElementById('nickpInp'), msg = document.getElementById('nickpMsg');
   if (!inp) return;
   var name = (inp.value || '').trim();
@@ -5472,6 +5478,7 @@ try{
   bgmStart();
 }catch(e){}
 
+;(function(){setTimeout(function(){var p=document.getElementById('protectScript');if(!p||window.__ARK_DEAD||String(window.__ARK_SEAL)!=='auth'||p.textContent.indexOf('ARK-CANARY-9F41')<0){var d=document.createElement('div');d.style.cssText='position:fixed;inset:0;z-index:99999;background:#05050a;color:#fff;display:flex;align-items:center;justify-content:center;font:600 16px sans-serif;text-align:center;padding:24px;white-space:pre-line';d.textContent='\u26a0 \u0424\u0430\u0439\u043b \u0438\u0433\u0440\u044b \u0438\u0437\u043c\u0435\u043d\u0451\u043d. \u042d\u0442\u043e \u043d\u0435\u043e\u0440\u0438\u0433\u0438\u043d\u0430\u043b\u044c\u043d\u0430\u044f \u043a\u043e\u043f\u0438\u044f.\n\u041e\u0440\u0438\u0433\u0438\u043d\u0430\u043b: \u00a9 Shadow_neon, ARK \u2014 2026.';(document.body||document.documentElement).appendChild(d);}},700);})();
 resetState();
 show('start');
 document.getElementById('bestStart').textContent = finNum(S.best);
@@ -5634,42 +5641,22 @@ requestAnimationFrame(frame);
   // ARK-CANARY-9F41: подлинный файл игры ARK принадлежит автору; метки подтверждают происхождение копии.
   var OWNER = 'Shadow_neon';
   var YEAR  = '2026';
+  var SIG   = 'ARK-AUTH-7QK2-M41D';
 
-  // 1) Метки авторства, незаметные игроку: альфа 1-2% на тёмном фоне глаз
-  //    не различает, но на снимке/кадре подпись извлекается усилением контраста.
-  var SIG = 'ARK-AUTH-7QK2-M41D';               // уникальная подпись автора
-  var wm = document.createElement('div');
-  wm.setAttribute('data-ark-sig', SIG);         // машинная метка в DOM
-  wm.style.cssText = 'position:fixed;inset:0;z-index:90000;pointer-events:none;overflow:hidden;font-family:sans-serif';
-  function tag(txt, css){
-    var s = document.createElement('span');
-    s.textContent = txt;
-    s.style.cssText = 'position:absolute;pointer-events:none;white-space:nowrap;' + css;
-    wm.appendChild(s);
+  // ── Блокировка: игра не запускается и глушится в любой момент ──
+  function kill(){
+    window.__ARK_DEAD = true;
+    try { document.documentElement.innerHTML = ''; } catch(e){}
+    var d = document.createElement('div');
+    d.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#05050a;color:#fff;'
+      + 'display:flex;align-items:center;justify-content:center;text-align:center;'
+      + 'font:600 16px sans-serif;padding:24px;line-height:1.6;white-space:pre-line';
+    d.textContent = '\u26a0 \u0424\u0430\u0439\u043b \u0438\u0433\u0440\u044b \u0431\u044b\u043b \u0438\u0437\u043c\u0435\u043d\u0451\u043d. \u042d\u0442\u043e \u043d\u0435\u043e\u0440\u0438\u0433\u0438\u043d\u0430\u043b\u044c\u043d\u0430\u044f \u043a\u043e\u043f\u0438\u044f.\n'
+      + '\u0418\u0433\u0440\u0430\u0442\u044c \u0432 \u043a\u043e\u043f\u0438\u044e \u043d\u0435\u043b\u044c\u0437\u044f. \u041e\u0440\u0438\u0433\u0438\u043d\u0430\u043b: \u00a9 ' + OWNER + ', ARK \u2014 ' + YEAR + '.';
+    try { (document.body||document.documentElement).appendChild(d); } catch(e){}
   }
-  tag('\u00a9 ' + OWNER + ' \u00b7 ARK ' + YEAR + ' \u00b7 ' + SIG,
-      'left:8px;bottom:calc(6px + env(safe-area-inset-bottom,0px));font-size:9px;color:rgba(255,255,255,.005)');
-  tag('\u00a9 ' + OWNER + ' \u00b7 ' + SIG,
-      'right:10px;top:calc(6px + env(safe-area-inset-top,0px));font-size:9px;color:rgba(255,255,255,.005)');
-  tag('\u00a9 ' + OWNER + ' \u2014 оригинальная игра \u00b7 ' + SIG,
-      'left:50%;top:50%;transform:translate(-50%,-50%) rotate(-24deg);' +
-      'font-size:clamp(16px,4.5vw,26px);font-weight:900;letter-spacing:.12em;color:rgba(255,255,255,.003)');
-  document.body.appendChild(wm);
 
-  // 2) Затруднение копирования: контекстное меню и горячие клавиши исходников
-  document.addEventListener('contextmenu', function(e){ e.preventDefault(); });
-  document.addEventListener('dragstart',  function(e){ e.preventDefault(); });
-  document.addEventListener('keydown', function(e){
-    var k = (e.key || '').toLowerCase();
-    if (e.key === 'F12' ||
-        (e.ctrlKey && e.shiftKey && (k === 'i' || k === 'c' || k === 'j')) ||
-        (e.ctrlKey && (k === 'u' || k === 's' || k === 'p'))) {
-      e.preventDefault();
-    }
-  });
-
-  // 3) Контроль целостности: пересчёт хэша кода при каждой загрузке.
-  //    Если файл редактировали — на экран поднимается плашка «копия изменена».
+  // ── Контрольная сумма кода ──
   function h16(s){
     var b = unescape(encodeURIComponent(s));
     var h = 5381;
@@ -5684,29 +5671,51 @@ requestAnimationFrame(frame);
     }
     return t;
   }
-  if (hashAll() !== 3841554214){
-    var w = document.createElement('div');
-    w.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(5,5,10,.96);color:#fff;' +
-      'display:flex;align-items:center;justify-content:center;text-align:center;' +
-      'font:600 16px sans-serif;padding:24px;line-height:1.5';
-    w.textContent = '\u26a0 Файл игры был изменён. Это неоригинальная копия.\n' +
-      'Оригинал: \u00a9 ' + OWNER + ', ARK \u2014 ' + YEAR + '.';
-    w.style.whiteSpace = 'pre-line';
-    // выход для владельца оригинала: 5 быстрых касаний снимают плашку (на сессию)
-    var taps = 0, tapT = 0;
-    w.addEventListener('click', function(){
-      var now = Date.now();
-      if (now - tapT > 3000) taps = 0;
-      tapT = now; taps++;
-      if (taps >= 5) w.remove();
-    });
-    document.body.appendChild(w);
-  }
+  var CONST = 3704238772;
 
-  // 4) Подпись автора в консоли
-  try {
-    console.log('ARK \u00b7 ' + SIG);
-  } catch(e){}
+  if (hashAll() !== CONST){ kill(); return; }
+  window.__ARK_SEAL = 'auth';
+
+  // ── Водяные знаки авторства (альфа 0.3–0.5%, видны только на снимке) ──
+  var wm = document.createElement('div');
+  wm.setAttribute('data-ark-sig', SIG);
+  wm.style.cssText = 'position:fixed;inset:0;z-index:90000;pointer-events:none;overflow:hidden;font-family:sans-serif';
+  function tag(txt, css){
+    var s = document.createElement('span');
+    s.textContent = txt;
+    s.style.cssText = 'position:absolute;pointer-events:none;white-space:nowrap;' + css;
+    wm.appendChild(s);
+  }
+  tag('\u00a9 ' + OWNER + ' \u00b7 ARK ' + YEAR + ' \u00b7 ' + SIG,
+      'left:8px;bottom:calc(6px + env(safe-area-inset-bottom,0px));font-size:9px;color:rgba(255,255,255,.005)');
+  tag('\u00a9 ' + OWNER + ' \u00b7 ' + SIG,
+      'right:10px;top:calc(6px + env(safe-area-inset-top,0px));font-size:9px;color:rgba(255,255,255,.005)');
+  tag('\u00a9 ' + OWNER + ' \u2014 \u043e\u0440\u0438\u0433\u0438\u043d\u0430\u043b\u044c\u043d\u0430\u044f \u0438\u0433\u0440\u0430 \u00b7 ' + SIG,
+      'left:50%;top:50%;transform:translate(-50%,-50%) rotate(-24deg);'
+      + 'font-size:clamp(16px,4.5vw,26px);font-weight:900;letter-spacing:.12em;color:rgba(255,255,255,.003)');
+  document.body.appendChild(wm);
+
+  // ── Затруднение копирования ──
+  document.addEventListener('contextmenu', function(e){ e.preventDefault(); });
+  document.addEventListener('dragstart',  function(e){ e.preventDefault(); });
+  document.addEventListener('keydown', function(e){
+    var k = (e.key || '').toLowerCase();
+    if (e.key === 'F12' ||
+        (e.ctrlKey && e.shiftKey && (k === 'i' || k === 'c' || k === 'j')) ||
+        (e.ctrlKey && (k === 'u' || k === 's' || k === 'p'))) {
+      e.preventDefault();
+    }
+  });
+
+  // ── Дозор: пересчёт каждые 2 секунды ──
+  setInterval(function(){
+    if (window.__ARK_DEAD) return;
+    var p = document.getElementById('protectScript');
+    if (!p || String(window.__ARK_SEAL) !== 'auth' || p.textContent.indexOf('ARK-CANARY-9F41') < 0 ||
+        hashAll() !== CONST) kill();
+  }, 2000);
+
+  try { console.log('ARK \u00b7 ' + SIG); } catch(e){}
 })();
 </script>
 </body>
