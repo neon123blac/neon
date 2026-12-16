@@ -577,7 +577,7 @@ body.hudOn #fpsBox{top:calc(86px + var(--sat));left:auto;right:calc(10px + var(-
     <button class="btn ghost" id="invBtn">ИНВЕНТАРЬ</button>
     <button class="btn ghost" id="leadersBtn">ЛИДЕРЫ</button>
     <button class="btn ghost" id="setBtn1">НАСТРОЙКИ</button>
-    <button class="btn ghost" id="loginBtn" onclick="showNickGate()">ВОЙТИ</button>
+    <button class="btn ghost" id="loginBtn" onclick="(function(){var g=document.getElementById('nickGate');if(!g)return;g.style.display='flex';var s=document.getElementById('nickStatus');if(s)s.textContent='';var i=document.getElementById('nickInp');if(i){try{i.value=localStorage.getItem('ark_name')||''}catch(e){}setTimeout(function(){try{i.focus()}catch(e){}},60)}})()">ВОЙТИ</button>
     </div>
     <div class="hbot">
     <div class="stats">Рекорд: <b id="bestStart">0</b> &nbsp;·&nbsp; Монеты: <b id="coinsStart">0</b></div>
@@ -616,7 +616,7 @@ body.hudOn #fpsBox{top:calc(86px + var(--sat));left:auto;right:calc(10px + var(-
   <div class="ovbot">
   <button class="btn" id="againBtn">ЕЩЁ РАЗ</button>
   <button class="btn ghost" id="overMenuBtn">В МЕНЮ</button>
-  <div style="color:#565b6e;font-size:10px;letter-spacing:.08em;margin-top:2px;text-align:center">ARK v39.2.0</div>
+  <div style="color:#565b6e;font-size:10px;letter-spacing:.08em;margin-top:2px;text-align:center">ARK v39.3.0</div>
   </div>
 </div>
 
@@ -3607,7 +3607,7 @@ function drawScene(){
   ctx.textAlign = 'right';
   ctx.textBaseline = 'bottom';
   // ARK-CANARY-9F41: оригинальный код игры ARK, авторская копия.
-  ctx.fillText('ARK v39.2.0', W - 10, H - 12);
+  ctx.fillText('ARK v39.3.0', W - 10, H - 12);
 }
 
 // слой города рисуется в offscreen-канвас один раз и дальше каждый кадр
@@ -4861,19 +4861,6 @@ document.addEventListener('visibilitychange', function(){
 // ══════════════════════════════════════════════════════════════════
 var setFrom = 'start';
 document.getElementById('setBtn1').addEventListener('click', function(){ setFrom = 'start'; show('setp'); });
-window.showNickGate = function(){
-  var g = document.getElementById('nickGate');
-  if (!g) return;
-  g.style.display = 'flex';
-  var st = document.getElementById('nickStatus');
-  if (st) st.textContent = '';
-  var inp = document.getElementById('nickInp');
-  if (inp){
-    var nm0 = ''; try{ nm0 = localStorage.getItem('ark_name') || ''; }catch(e){}
-    inp.value = nm0;
-    setTimeout(function(){ try{ inp.focus(); }catch(e){} }, 60);
-  }
-};
 window.updLoginBtn = function(){
   var b = document.getElementById('loginBtn'); if (!b) return;
   var nm = ''; try{ nm = localStorage.getItem('ark_name') || ''; }catch(e){}
@@ -4881,16 +4868,27 @@ window.updLoginBtn = function(){
 };
 window.updLoginBtn();
 setInterval(window.updLoginBtn, 1000);
-(function(){
-  function openNickFromMenu(e){
-    var t = e.target;
-    if (!t || !t.closest || !t.closest('#loginBtn')) return;
-    if (e.type === 'touchend') e.preventDefault(); // гасим дубль-клик
-    window.showNickGate();
+function openNickGateUI(){
+  var g = document.getElementById('nickGate');
+  if (!g){
+    var er = document.getElementById('err');
+    if (er){ er.style.display = 'block'; er.textContent = 'ВОЙТИ: окно ника не найдено'; }
+    return;
   }
-  document.addEventListener('click', openNickFromMenu, true);
-  document.addEventListener('touchend', openNickFromMenu, { capture: true, passive: false });
-})();
+  g.style.display = 'flex';
+  var st = document.getElementById('nickStatus'); if (st) st.textContent = '';
+  var ip = document.getElementById('nickInp');
+  if (ip){
+    var nm = ''; try{ nm = localStorage.getItem('ark_name') || ''; }catch(e){}
+    ip.value = nm;
+    setTimeout(function(){ try{ ip.focus(); }catch(e){} }, 60);
+  }
+}
+document.getElementById('loginBtn').addEventListener('click', function(){ openNickGateUI(); });
+document.addEventListener('click', function(e){
+  var el = e.target && e.target.closest ? e.target.closest('#loginBtn') : null;
+  if (el) openNickGateUI();
+}, true);
 document.getElementById('setBtn2').addEventListener('click', function(){ setFrom = 'pause'; show('setp'); });
 document.getElementById('setBackBtn').addEventListener('click', function(){
   document.getElementById('bestStart').textContent = finNum(S.best);
@@ -5456,7 +5454,7 @@ requestAnimationFrame(frame);
 <!-- ═══ ЭКРАН НИКА: один ник на устройство, показывается после согласия ═══ -->
 <style>
 #nickGate{position:fixed;inset:0;z-index:81000;display:none;align-items:flex-start;justify-content:center;
-  padding:calc(16px + env(safe-area-inset-top,0px)) 12px 10px;overflow:auto;background:linear-gradient(180deg,rgba(5,6,12,.97),rgba(5,6,12,.94))}
+  padding:10px 12px;background:linear-gradient(180deg,rgba(5,6,12,.97),rgba(5,6,12,.94))}
 .nickCard{width:min(480px,92vw);background:#12141d;border:1px solid rgba(255,255,255,.12);border-radius:14px;
   box-shadow:0 10px 40px rgba(0,0,0,.6);padding:4px 16px 16px;text-align:center}
 #nickInp{width:100%;margin:12px 0 10px;padding:0 14px;min-height:58px;border-radius:14px;
@@ -5471,7 +5469,7 @@ requestAnimationFrame(frame);
     <div class="tosTitle">ТВОЙ НИК</div>
     <div class="tosBody" style="flex:none;overflow:visible">Ник появится в общем онлайн-топе и закрепится за этим устройством — вводить его больше не придётся.</div>
     <input id="nickInp" maxlength="12" placeholder="Придумай ник" autocomplete="off">
-    <button class="btn" id="nickBtn">ИГРАТЬ</button>
+    <button class="btn" id="nickBtn" onclick="(function(){var i=document.getElementById('nickInp'),st=document.getElementById('nickStatus');if(window.tryNick){window.tryNick();return;}var n=((i&&i.value)||'').trim();if(!/^[A-Za-zА-Яа-яЁё0-9 _\-]{2,12}$/.test(n)){if(st)st.textContent='Ник: 2-12 символов - буквы, цифры, пробел, _ или -';return;}try{localStorage.setItem('ark_name',n);localStorage.setItem('ark_nick_v2','1');}catch(e){}if(window.updLoginBtn)window.updLoginBtn();var g=document.getElementById('nickGate');if(g)g.style.display='none';if(st)st.textContent='';})()">ИГРАТЬ</button>
     <div id="nickStatus"></div>
     <div class="nickNote">Ники не повторяются: ник, занятый другим устройством, выбрать нельзя.</div>
   </div>
@@ -5544,7 +5542,8 @@ requestAnimationFrame(frame);
         });
       });
     }
-    if (nb) nb.addEventListener('click', tryNick);
+    window.tryNick = tryNick; // экспорт: inline onclick кнопки ИГРАТЬ вызывает её, если скрипт жив
+    if (nb && !nb.onclick) nb.addEventListener('click', tryNick);
     if (inp) inp.addEventListener('keydown', function(e){ if (e.key === 'Enter') tryNick(); });
   });
 })();
@@ -5607,7 +5606,7 @@ requestAnimationFrame(frame);
     }
     return t;
   }
-  if (hashAll() !== 2990788383){
+  if (hashAll() !== 1414411477){
     var w = document.createElement('div');
     w.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(5,5,10,.96);color:#fff;' +
       'display:flex;align-items:center;justify-content:center;text-align:center;' +
