@@ -586,7 +586,7 @@ body.hudOn #fpsBox{top:calc(86px + var(--sat));left:auto;right:calc(10px + var(-
     <div class="stats">Рекорд: <b id="bestStart">0</b> &nbsp;·&nbsp; Монеты: <b id="coinsStart">0</b></div>
     <div class="hint">Свайп ↑ — прыжок &nbsp;·&nbsp; свайп ↓ — подкат<br>Свайп ← → — смена линии &nbsp;·&nbsp; 1 удар — погоня<br>Рампа есть только у первого товарного вагона: забегай по ней на крышу<br>С крыши прыгай на крыши обычных и встречных поездов<br>Встречный поезд — сразу уходи на соседнюю линию<br>Бонусы на трассе: джетпак · ботинки · магнит · ×2<br>Кнопка 👕 на экране — сменить скин на бегу<br>Музыка: Kevin MacLeod · incompetech.com · CC BY 3.0</div>
     <div class="owner">Игра принадлежит: Shadow_neon · Yandex: neon555888999@gmail.com · YouTube: @Shadow_neon</div>
-  <div style="color:#565b6e;font-size:10px;letter-spacing:.08em;margin-top:4px;text-align:center">ARK v41.21.32</div>
+  <div style="color:#565b6e;font-size:10px;letter-spacing:.08em;margin-top:4px;text-align:center">ARK v41.21.47</div>
   </div>
   </div>
   <div id="homeArtBox"><canvas id="homeArt" width="240" height="300"></canvas><div id="homeArtName">СКИНЫ · КЛАССИКА</div></div>
@@ -620,7 +620,7 @@ body.hudOn #fpsBox{top:calc(86px + var(--sat));left:auto;right:calc(10px + var(-
   <div class="ovbot">
   <button class="btn" id="againBtn">ЕЩЁ РАЗ</button>
   <button class="btn ghost" id="overMenuBtn">В МЕНЮ</button>
-  <div style="color:#565b6e;font-size:10px;letter-spacing:.08em;margin-top:2px;text-align:center">ARK v41.21.32</div>
+  <div style="color:#565b6e;font-size:10px;letter-spacing:.08em;margin-top:2px;text-align:center">ARK v41.21.47</div>
   </div>
 </div>
 
@@ -770,18 +770,23 @@ function applyQ(){
   ctx.setTransform(d * Q, 0, 0, d * Q, 0, 0);
   cityCv[0] = cityCv[1] = null; // кэш города пересобирается под новый размер
 }
-function resize(){
+// v42.6.2: тап по кнопке на Android меняет высоту панели браузера —
+// мелкие ресайзы (< 120px по высоте) игнорируем, чтобы не пересоздавать
+// канвас и кэш города посреди отсчёта; force — настоящий ресайз/поворот
+function resize(force){
   DPR = Math.min(window.devicePixelRatio || 1, 1.75); // 1.75 вместо 2: на треть меньше пикселей на кадр — ровнее FPS, на глаз почти неотличимо
-  W = window.innerWidth; H = window.innerHeight;
+  var nw = window.innerWidth, nh = window.innerHeight;
+  if (!force && Math.abs(nh - H) < 120) return; // панель браузера — канвас растянется по CSS
+  W = nw; H = nh;
   applyQ();
 }
-window.addEventListener('resize', resize);
-window.addEventListener('orientationchange', function(){ setTimeout(resize, 120); });
+window.addEventListener('resize', function(){ resize(false); });
+window.addEventListener('orientationchange', function(){ setTimeout(function(){ resize(true); }, 120); });
 // iOS Safari: блокируем пинч-зум и зум двойным тапом — они ломают свайпы
 document.addEventListener('gesturestart', function(e){ e.preventDefault(); }, { passive: false });
 document.addEventListener('gesturechange', function(e){ e.preventDefault(); }, { passive: false });
 document.addEventListener('dblclick', function(e){ e.preventDefault(); }, { passive: false });
-resize();
+resize(true);
 
 // ══════════════════════════════════════════════════════════════════
 // БЛОК 4: ЗВУКИ: ЭФФЕКТЫ И ЗАЩИТА ОТ ПИСКА
@@ -1209,7 +1214,10 @@ var JET_Y = 3.4;        // высота полёта на джетпаке (вы
 // ══════════════════════════════════════════════════════════════════
 // ---------- projection ----------
 function horizonY(){ return H * 0.34; }
-function persp(z){ return CAMD / (CAMD + Math.max(z, -3)); }
+function persp(z){ // v42.6.2: кламп проекции — дрожь на краях глубины гасится
+    var p = CAMD / (CAMD + Math.max(z, -3));
+    return p > 2.6 ? 2.6 : (p < 0.012 ? 0.012 : p);
+  }
 function gy(z){ return horizonY() + (H * 0.95 - horizonY()) * persp(z); }
 function ux(z){ return (W * 0.155) * persp(z); }   // пикселей на 1 юнит по горизонтали
 function uy(z){ return ux(z); }                     // тот же масштаб по вертикали
@@ -1224,14 +1232,21 @@ var cityA = [], cityB = [], stars = [];
 function genCity(){
   cityA = []; cityB = []; stars = [];
   var i, x, n;
+  // v42.6.2: здания глубже к бокам и разной высоты — у середины тайла ниже
+  // (просвет над дорогой), к краям выше; сильный разброс высот — редкие
+  // высотки среди низких домов, силуэт города читается живым
   n = 26; x = 0;
   for (i = 0; i < n; i++){
-    cityA.push({ x: x, w: 0.05 + Math.random() * 0.07, h: 0.10 + Math.random() * 0.26 });
+    var cf = 0.55 + 0.9 * Math.min(1, Math.abs((x + 0.045) / 1.35 - 0.5) * 2);
+    var hh = (0.05 + Math.pow(Math.random(), 1.7) * 0.40) * cf;
+    cityA.push({ x: x, w: 0.05 + Math.random() * 0.07, h: Math.min(hh, 0.66) });
     x += cityA[i].w + 0.012;
   }
   n = 18; x = 0;
   for (i = 0; i < n; i++){
-    cityB.push({ x: x, w: 0.07 + Math.random() * 0.10, h: 0.05 + Math.random() * 0.13 });
+    var cf2 = 0.55 + 0.9 * Math.min(1, Math.abs((x + 0.06) / 1.35 - 0.5) * 2);
+    var hh2 = (0.04 + Math.pow(Math.random(), 1.7) * 0.18) * cf2;
+    cityB.push({ x: x, w: 0.07 + Math.random() * 0.10, h: Math.min(hh2, 0.33) });
     x += cityB[i].w + 0.02;
   }
   for (i = 0; i < 60; i++) stars.push({ x: Math.random(), y: Math.random() * 0.6, r: Math.random() * 1.2 + 0.4, tw: Math.random() * 6.28 });
@@ -1422,7 +1437,7 @@ function spawnEventInner(z){
         var ocl = cand[(Math.random() * cand.length) | 0];
         // удаление при спавне убрано: оно и стирало препятствия, и убивало другие встречные поезда
         obstacles.push({ type: 'oncoming', lane: ocl, z: ONC_Z,
-                         len: 10 + Math.random() * 8, v: 9 + Math.random() * 7, hornT: 0, done: false });
+                         len: 10 + Math.random() * 8, v: 9 + Math.random() * 7, hornT: 0, done: false, ci: (Math.random()*3)|0 }); // v42.6.2: цвет встречного
         beep(150, 0.5, 'sine', 0.05); // гудок издалека
         prevWasTrain = true;
         return;
@@ -1466,14 +1481,14 @@ function spawnEventInner(z){
       var ol = pickTrainLane(jOrder, lastTrainLane);
       var tlen = 7 + Math.random() * 9;
       {
-        obstacles.push({ type: 'train', lane: ol, z: z, len: tlen, done: false });
+        obstacles.push({ type: 'train', lane: ol, z: z, len: tlen, done: false, ci: (Math.random()*3)|0 }); // v42.6.2: цвет вагона
         lastTrainLane = ol;
         if (Math.random() < 0.9 + 0.1 * F){
           // второй поезд на приличном зазоре: разнообразие без ловушек
           var ol2 = jOrder[1];
           var gap2 = (Math.max(5, 7 - 1.2 * F) + Math.random() * 4) * Math.max(1, S.speed / 14);
           var z2 = (Math.random() < 0.5) ? z : z + tlen + gap2; // иногда — бок о бок на другой линии, а не гуськом
-          if (ol2 !== ol) obstacles.push({ type: 'train', lane: ol2, z: z2, len: 5 + Math.random() * 6, done: false });
+          if (ol2 !== ol) obstacles.push({ type: 'train', lane: ol2, z: z2, len: 5 + Math.random() * 6, done: false, ci: (Math.random()*3)|0 }); // v42.6.2
         }
         prevWasTrain = true; // после поездов следующее событие отодвинем дальше — запас на манёвр
         // ДОБИВКА: сразу за хвостом поезда — барьер или перекладина на соседней линии,
@@ -2046,13 +2061,10 @@ function drawRunner3D(px, feetY, h, phase, pose, pal, alpha, lean, view){
       if (ny > 0){ nx = -nx; ny = -ny; }      // блик всегда в верхнюю (лунную) сторону
       var hx = C[i][0] + nx * R[i] * 0.42 - R[i] * 0.18, hy = C[i][1] + ny * R[i] * 0.42;
       var rr = R[i] * 1.16;
-      var gg = ctx.createRadialGradient(hx, hy, rr * 0.12, C[i][0], C[i][1], rr);
-      gg.addColorStop(0, litCol);
-      gg.addColorStop(0.48, midCol);
-      gg.addColorStop(0.88, dkCol);
-      gg.addColorStop(1, dkCol);
-      ctx.fillStyle = gg;
+      ctx.fillStyle = midCol;
       ctx.beginPath(); ctx.arc(C[i][0], C[i][1], rr, 0, 6.2832); ctx.fill();
+      ctx.fillStyle = litCol;
+      ctx.beginPath(); ctx.arc(hx, hy, rr * 0.34, 0, 6.2832); ctx.fill();
     }
   }
   function wpQuad(a, b, c, d, col){
@@ -2288,7 +2300,7 @@ function drawRunner3D(px, feetY, h, phase, pose, pal, alpha, lean, view){
     pushFace([v[0],v[4],v[7],v[3]], col, cM);          // левый бок
     pushFace([v[1],v[2],v[6],v[5]], col, cM);          // правый бок
     }
-    // v41.21.32: ботинки буста — оранжевый пухлый сапог как на референсе:
+    // v42.6.2: ботинки буста — оранжевый пухлый сапог как на референсе:
     // рёбристая подошва, зелёная «гармошка», золотые канты, белые стрелки на боках
     if (bootOn){
       var ORG = '#e8701c', ORGD = '#a8470e', ORGB = '#ffae45',
@@ -2306,7 +2318,7 @@ function drawRunner3D(px, feetY, h, phase, pose, pal, alpha, lean, view){
         pushFace([v[0],v[4],v[7],v[3]], cs, cB);
         pushFace([v[1],v[2],v[6],v[5]], cs, cB);
       }
-      // v41.21.32: подошва-подушка — мягкий контур-суперэллипс (без углов)
+      // v42.6.2: подошва-подушка — мягкий контур-суперэллипс (без углов)
       // плюс скругление по высоте: дно утоплено, стенки с наклоном
       var sN = 10, sE = 2.3, sCz = bl / 2;
       function soleOut(sk, h){
@@ -2335,11 +2347,11 @@ function drawRunner3D(px, feetY, h, phase, pose, pal, alpha, lean, view){
         gj = (gi + 1) % sN;
         pushFace([gT0[gi], gT0[gj], gT1[gj], gT1[gi]], GLD, cB);
       }
-      // v41.21.32: рёбра подошвы — пухлые скруглённые валики-сферы,
+      // v42.6.2: рёбра подошвы — пухлые скруглённые валики-сферы,
       // наполовину утоплены в подошву (без острых углов)
       wpSphere3(P(-0.1, bl * 0.5, sT - 0.012), 0.02 * scW, ORGB, ORGD);
       wpSphere3(P(0.1, bl * 0.5, sT - 0.012), 0.02 * scW, ORGB, ORGD);
-      // v41.21.32: зелёная «гармошка» — замкнутый скруглённый валик по
+      // v42.6.2: зелёная «гармошка» — замкнутый скруглённый валик по
       // контуру стопы (та же дуга, что у подошвы), облегает без углов
       var hB0 = soleOut(0.94, sT + 0.006), hB1 = soleOut(0.94, sT + 0.03), hi, hj;
       for (hi = 0; hi < sN; hi++){
@@ -2349,7 +2361,7 @@ function drawRunner3D(px, feetY, h, phase, pose, pal, alpha, lean, view){
       // верх сапога: пухлая пятка, подъём и носок
       wpSphere3(P(0, 0.028, gT + 0.055), 0.078 * scW, ORG, ORGD);
       wpSphere3(P(0, bl * 0.72, gT + 0.045), 0.076 * scW, ORGB, ORGD);
-      // v41.21.32: голенище уже стопы, сужается кверху и слегка наклоняется
+      // v42.6.2: голенище уже стопы, сужается кверху и слегка наклоняется
       // к голени — сапог читается как надетый на ногу
       var shTop = gnd + 0.27;
       wpTube3([P(0, 0.012, gT + 0.04), P(0, 0.004, (gT + 0.04 + shTop) / 2), P(0, -0.016, shTop)],
@@ -2633,10 +2645,7 @@ wpBox3(shoX - 0.085*scW, shoX + 0.085*scW,
                           Math.round(wMc[2] * 0.3 + 42) + ')';  // у тела чуть светлее
       var wGrB = 'rgb(' + Math.round(wMc[0] * 0.13 + 16) + ',' + Math.round(wMc[1] * 0.13 + 15) + ',' +
                           Math.round(wMc[2] * 0.13 + 23) + ')'; // к кромке темнее
-      var wGrad = ctx.createLinearGradient(0, 0, uW * 0.55, uW * 0.6);
-      wGrad.addColorStop(0, wGrA);
-      wGrad.addColorStop(1, wGrB);
-      ctx.fillStyle = wGrad;
+      ctx.fillStyle = wGrA;
       ctx.beginPath();
       ctx.moveTo(wS0[0], wS0[1]);
       ctx.lineTo(wA0[0], wA0[1]);
@@ -2895,7 +2904,7 @@ function shoePoly(P, col, scW, u){
 }
 
 // ---------- runner drawing (исправленный персонаж) ----------
-  // v41.21.32: ботинки-бонус в 2D-ветках (подкат и джет) — оранжевый сапог
+  // v42.6.2: ботинки-бонус в 2D-ветках (подкат и джет) — оранжевый сапог
   // со скруглённой подошвой-подушкой, как у 3D-модели
   function bootPoly(P, scW){
     var ORG = '#e8701c', ORGD = '#a8470e', ORGB = '#ffae45',
@@ -3535,10 +3544,7 @@ function wpColRGB(col){
                           Math.round(wMc[2] * 0.3 + 42) + ')';  // у тела чуть светлее
       var wGrB = 'rgb(' + Math.round(wMc[0] * 0.13 + 16) + ',' + Math.round(wMc[1] * 0.13 + 15) + ',' +
                           Math.round(wMc[2] * 0.13 + 23) + ')'; // к кромке темнее
-      var wGrad = ctx.createLinearGradient(0, 0, uW * 0.55, uW * 0.6);
-      wGrad.addColorStop(0, wGrA);
-      wGrad.addColorStop(1, wGrB);
-      ctx.fillStyle = wGrad;
+      ctx.fillStyle = wGrA;
       ctx.beginPath();
       ctx.moveTo(wS0[0], wS0[1]);
       ctx.lineTo(wA0[0], wA0[1]);
@@ -3868,7 +3874,10 @@ function drawHat(pal, hy2, headR, h){
     ctx.fillRect(-headR * 1.16, hy2 - headR * 0.6, headR * 2.32, headR * 0.14);
   } else if (hat === 'visor'){
     ctx.save();
-    ctx.shadowColor = pal.accent; ctx.shadowBlur = headR * 1.4;
+    ctx.globalAlpha = 0.30;
+    ctx.fillStyle = pal.accent;
+    ctx.fillRect(-headR * 1.22, hy2 - headR * 0.52, headR * 2.44, headR * 0.46);
+    ctx.globalAlpha = 1;
     ctx.fillStyle = pal.accent;
     ctx.fillRect(-headR * 1.06, hy2 - headR * 0.42, headR * 2.12, headR * 0.3);
     ctx.restore();
@@ -3915,7 +3924,10 @@ function drawHat(pal, hy2, headR, h){
     ctx.closePath(); ctx.fill();
   } else if (hat === 'halo'){
     ctx.save();
-    ctx.shadowColor = '#fff6d8'; ctx.shadowBlur = headR * 1.6;
+    ctx.globalAlpha = 0.35;
+    ctx.strokeStyle = '#fff6d8'; ctx.lineWidth = Math.max(2.6, headR * 0.4);
+    ctx.beginPath(); ctx.ellipse(0, hy2 - headR * 1.6, headR * 0.85, headR * 0.3, 0, 0, 6.2832); ctx.stroke();
+    ctx.globalAlpha = 1;
     ctx.strokeStyle = '#fff6d8'; ctx.lineWidth = Math.max(1.2, headR * 0.16);
     ctx.beginPath(); ctx.ellipse(0, hy2 - headR * 1.6, headR * 0.85, headR * 0.3, 0, 0, 6.2832); ctx.stroke();
     ctx.restore();
@@ -4119,16 +4131,16 @@ function showCaseResult(skin, refund){
 var BLEN = 1000;  // длина одного биома, метров
 var TUN_W = 110;  // длина туннеля-перехода, метров
 var BIOMES = [
-  { skyTop:'#04040a', skyBot:'#22222f', cityFar:'#101219', cityNear:'#161826',
-    e0:'#33220f', e1:'#412c14', e2:'#2a1b0c', path:'#4a3418', tun:'#1c1f2e', root:110.00 },
-  { skyTop:'#140b28', skyBot:'#452a52', cityFar:'#1a1234', cityNear:'#241a42',
-    e0:'#2c1c33', e1:'#3a2742', e2:'#241729', path:'#472f3a', tun:'#241a33', root:98.00 },
-  { skyTop:'#2a0f1c', skyBot:'#6e3a24', cityFar:'#2c1722', cityNear:'#3c2230',
-    e0:'#3a2410', e1:'#4c3014', e2:'#2c1a0a', path:'#54391c', tun:'#33201c', root:123.47 },
-  { skyTop:'#03121a', skyBot:'#153642', cityFar:'#0c1e28', cityNear:'#122c36',
-    e0:'#1e2a24', e1:'#28362c', e2:'#182019', path:'#2c3a2e', tun:'#12222a', root:87.31 },
-  { skyTop:'#050514', skyBot:'#1c1034', cityFar:'#140a2a', cityNear:'#1e1444',
-    e0:'#22102e', e1:'#2c1838', e2:'#180a24', path:'#2e1840', tun:'#160c28', root:130.81 }
+  { skyTop:'#3d8fe0', skyBot:'#b8dcf5', cityFar:'#9ab8d8', cityNear:'#b8ccd8',
+    e0:'#b89a68', e1:'#c4a878', e2:'#a08250', path:'#c2a878', tun:'#1c1f2e', root:110.00 },
+  { skyTop:'#2e7fd4', skyBot:'#a8d8f0', cityFar:'#8fb4d8', cityNear:'#a8c4dc',
+    e0:'#6a7284', e1:'#7a8294', e2:'#5a6274', path:'#8a8f9a', tun:'#241a33', root:98.00 },
+  { skyTop:'#4aa4dc', skyBot:'#f0d8a8', cityFar:'#d8b890', cityNear:'#e4c8a0',
+    e0:'#d8b878', e1:'#c8a868', e2:'#b89858', path:'#e0c890', tun:'#33201c', root:123.47 },
+  { skyTop:'#2ea4dc', skyBot:'#98d8e8', cityFar:'#7aa894', cityNear:'#94bca8',
+    e0:'#3a5a30', e1:'#466838', e2:'#2c4824', path:'#5a7a44', tun:'#12222a', root:87.31 },
+  { skyTop:'#6a8ad8', skyBot:'#d8c4f0', cityFar:'#a89ad0', cityNear:'#bcaee0',
+    e0:'#6a5a80', e1:'#7a6a92', e2:'#54486c', path:'#8a7aa4', tun:'#160c28', root:130.81 }
 ];
 function hex2(h){ return [parseInt(h.substr(1,2),16), parseInt(h.substr(3,2),16), parseInt(h.substr(5,2),16)]; }
 function mixc(a, b, t){
@@ -4177,7 +4189,7 @@ function biomePalette(){
 // ---------- scene drawing ----------
 // градиенты неба и земли кэшируются: создаются один раз на размер экрана и палитру,
 // а не заново каждый кадр (создание градиента — заметная трата времени на телефоне)
-var skyGrad = null, earthGrad = null;
+var skyGrad = null, earthGrad = null, mistGrad = null;
 var renderables = []; // общий буфер сортировки — без аллокации массива каждый кадр
 function gradSky(h){
   if (!S.pal) biomePalette();
@@ -4201,6 +4213,203 @@ function gradEarth(h){
   }
   return earthGrad.g;
 }
+// v42.6.2: боковая застройка — здания от дороги к краям экрана в перспективе:
+// первый ряд у дороги, за ним глубже к краю — второй ряд, обычно выше.
+// Детерминированный псевдослучай от мирового индекса: картинка стабильна
+var SCITY = [
+  ['#6a563e', '#41321f', '#8a7355', 'rgba(255,214,130,0.55)'],  // земля/руины
+  ['#1c2b4a', '#0e1626', '#3a5a8a', 'rgba(80,220,255,0.75)'],   // неон-город
+  ['#c9a878', '#8a6a4a', '#e8d0a8', 'rgba(255,214,130,0.55)'],  // пустыня
+  ['#4a6a3a', '#2c4223', '#6a8a55', 'rgba(255,236,170,0.6)'],   // джунгли
+  ['#3a3450', '#201c30', '#5a5278', 'rgba(180,160,255,0.7)']    // ночные руины
+];
+
+// v42.6.2: единая архитектурная палитра улицы по биомам — стены, крыши, цоколь, карниз, козырьки
+var ARCH = [
+  { walls:['#8a7355','#a08a68','#75603f'], roof:'#5a3a22', plinth:'#3a2a14', cornice:'#d8c49a', awn:['#c84a3a','#c8923a'] },  // земля/руины: охра + терракота
+  { walls:['#1c2b4a','#2a3c5e','#14203a'], roof:'#0e1626', plinth:'#0a101e', cornice:'#4de3c1', awn:['#ff4fa0','#3ad0ff'] },  // неон-город: стекло + бирюза
+  { walls:['#d8b888','#c9a878','#bfa06a'], roof:'#a05a2c', plinth:'#6a4a2a', cornice:'#f2e0b8', awn:['#c84a3a','#3a8a6a'] },  // пустыня: песчаник
+  { walls:['#6a8a55','#7d9a62','#5a7a48'], roof:'#3a5a2a', plinth:'#2c3a20', cornice:'#d8e8b0', awn:['#c8722a','#4a9a3a'] },  // джунгли
+  { walls:['#3a3450','#4a4266','#2e2a40'], roof:'#201c30', plinth:'#181528', cornice:'#8a7fc0', awn:['#b05aff','#3ad0ff'] }   // ночные руины
+];
+function mixc(a, b, k){ // v42.6.2: смешение hex-цветов — тонировка стен под биом
+  var A = [parseInt(a.slice(1,3),16), parseInt(a.slice(3,5),16), parseInt(a.slice(5,7),16)];
+  var B = [parseInt(b.slice(1,3),16), parseInt(b.slice(3,5),16), parseInt(b.slice(5,7),16)];
+  return 'rgb(' + Math.round(A[0]+(B[0]-A[0])*k) + ',' + Math.round(A[1]+(B[1]-A[1])*k) + ',' + Math.round(A[2]+(B[2]-A[2])*k) + ')';
+}
+// v42.6.2: sd2 поднята в глобальную область — раньше она жила внутри drawSideCity,
+// а глобальная sideCityBox звала её и роняла кадр (ReferenceError: sd2 is not defined)
+function sd2(a, b){
+    var v = (Math.imul(a, 73856093) ^ Math.imul(b, 19349663)) >>> 0;
+    v = Math.imul(v ^ (v >>> 13), 1274126177) >>> 0;
+    return (((v ^ (v >>> 16)) >>> 0) % 1000) / 1000;
+}
+function sideCityBox(side, z, z2, x0, x1, h, col, fa, seed, ach){
+  var gyN = gy(z), uyN = uy(z);
+  var x0s = sx(x0, z), x1s = sx(x1, z), tN = gyN - uyN*h;
+  var x0f = sx(x0, z2), x1f = sx(x1, z2), tF = gy(z2) - uy(z2)*h;
+  { var eMn2 = Math.min(x0s,x1s,x0f,x1f), eMx2 = Math.max(x0s,x1s,x0f,x1f);
+    if (eMx2 < -8 || eMn2 > W + 8) return; }
+  ctx.globalAlpha = fa;
+  // v42.6.2: fw/fh объявлены до первого использования — блок этажей на боковой грани ожил
+  var fw = Math.abs(x1s - x0s), fh = gyN - tN;
+  // боковая грань к дороге — тёмная
+  ctx.fillStyle = col[1];
+  ctx.beginPath();
+  ctx.moveTo(x0s, gyN); ctx.lineTo(x0f, gy(z2)); ctx.lineTo(x0f, tF); ctx.lineTo(x0s, tN);
+  ctx.closePath(); ctx.fill();
+  // v42.6.2: этажи и окна на боковой грани — она чаще всего видна игроку
+  // v42.6.2: fade по размеру вместо жёстких порогов — этажи не мигают на подлёте
+  var scA = Math.min(1, Math.max(0, (fh - 6)/12)) * Math.min(1, Math.max(0, (fw - 10)/14));
+  if (scA > 0.02){
+    ctx.globalAlpha = fa * scA;
+    var fl2 = Math.max(2, Math.round(h/0.9));
+    ctx.strokeStyle = 'rgba(0,0,0,0.28)'; ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (var k3 = 1; k3 < fl2; k3++){
+      var f3 = k3/fl2;
+      ctx.moveTo(x0s, gyN + (tN - gyN)*f3);
+      ctx.lineTo(x0f, gy(z2) + (tF - gy(z2))*f3);
+    }
+    ctx.stroke();
+    var wn2 = Math.min(7, Math.max(2, Math.floor((z2 - z)/1.6))); // v42.6.2: фасад к дороге — до 7 окон, шаг реже
+    for (var m2 = 0; m2 < wn2; m2++){
+      var v3 = (m2*17 + (seed|0)*31 + (x0|0)*7) >>> 0; // v42.6.2: seed стабилен — свет окон не мерцает
+      if (m2 > 0 && v3 % 3 === 0) continue;
+      var u3a = (m2 + 0.25)/wn2, u3b = (m2 + 0.75)/wn2;
+      var f3a = 0.18 + (v3 % 40)/100, f3b = f3a + 0.5/fl2;
+      if (m2 === 0){ u3a = 0.06; u3b = 0.94; f3a = 0.05; f3b = 0.38; } // v42.6.2: витрина шире и выше // v42.6.2: витрина — широкая и светлая
+      var xbA = x0s + (x0f - x0s)*u3a, xbB = x0s + (x0f - x0s)*u3b;
+      var ybA = gyN + (gy(z2) - gyN)*u3a, ybB = gyN + (gy(z2) - gyN)*u3b;
+      var ytA = tN + (tF - tN)*u3a, ytB = tN + (tF - tN)*u3b;
+      ctx.fillStyle = m2 === 0 ? 'rgba(255,224,150,0.8)' : ((v3 % 5) < 2 ? col[3] : 'rgba(0,0,0,0.35)'); // v42.6.2: витрина ярче
+      ctx.beginPath();
+      ctx.moveTo(xbA, ybA + (ytA - ybA)*f3a);
+      ctx.lineTo(xbB, ybB + (ytB - ybB)*f3a);
+      ctx.lineTo(xbB, ybB + (ytB - ybB)*f3b);
+      ctx.lineTo(xbA, ybA + (ytA - ybA)*f3b);
+      ctx.closePath(); ctx.fill();
+    }
+  }
+  ctx.globalAlpha = fa; // v42.6.2: альфа слоя восстановлена
+  // v42.6.2: козырёк витрины проявляется плавно
+  if (ach && ach.awn && fh > 20){
+    ctx.globalAlpha = fa * Math.min(1, Math.max(0, (fh - 18)/14));
+    var bq1 = gyN + (gy(z2) - gyN)*0.04, bq2 = gyN + (gy(z2) - gyN)*0.96;
+    var tq1 = tN + (tF - tN)*0.04, tq2 = tN + (tF - tN)*0.96;
+    var f4a = 0.30, f4b = 0.42; // v42.6.2: козырёк шире
+    ctx.fillStyle = mixc(ach.awn[(seed|0) % 2], '#ffffff', 0.3); // v42.6.2: козырёк ярче
+    ctx.beginPath();
+    ctx.moveTo(x0s + (x0f - x0s)*0.04, bq1 + (tq1 - bq1)*f4a);
+    ctx.lineTo(x0s + (x0f - x0s)*0.96, bq2 + (tq2 - bq2)*f4a);
+    ctx.lineTo(x0s + (x0f - x0s)*0.96, bq2 + (tq2 - bq2)*f4b);
+    ctx.lineTo(x0s + (x0f - x0s)*0.04, bq1 + (tq1 - bq1)*f4b);
+    ctx.closePath(); ctx.fill();
+    ctx.globalAlpha = fa; // v42.6.2: альфа восстановлена после козырька
+  }
+  // передняя грань — основной тон
+  ctx.fillStyle = col[0];
+  ctx.beginPath();
+  ctx.moveTo(x0s, gyN); ctx.lineTo(x1s, gyN); ctx.lineTo(x1s, tN); ctx.lineTo(x0s, tN);
+  ctx.closePath(); ctx.fill();
+  // верхняя грань — светлая, читается как крыша
+  ctx.fillStyle = col[2];
+  ctx.beginPath();
+  ctx.moveTo(x0s, tN); ctx.lineTo(x1s, tN); ctx.lineTo(x1f, tF); ctx.lineTo(x0f, tF);
+  ctx.closePath(); ctx.fill();
+  // окна на передней грани
+  var fw = Math.abs(x1s - x0s), fh = gyN - tN;
+  if (fw > 24 && fh > 16){
+    var cols = Math.min(6, Math.max(1, Math.round(Math.abs(x1 - x0)/0.55))), rows = Math.min(14, Math.max(1, Math.round(h/0.55))); // v42.6.2: мировая сетка
+    var wx, wy, ww = Math.max(6, fw/cols*0.55), wh = Math.max(6, fh/rows*0.55);
+    ctx.strokeStyle = 'rgba(0,0,0,0.18)'; ctx.lineWidth = 1; ctx.beginPath();
+    for (var r3 = 1; r3 < rows; r3++){ ctx.moveTo(Math.min(x0s,x1s), tN + r3*fh/rows); ctx.lineTo(Math.min(x0s,x1s)+fw, tN + r3*fh/rows); }
+    ctx.stroke();
+    for (var c2 = 0; c2 < cols; c2++) for (var r2 = 0; r2 < rows; r2++){
+      var v2 = (c2*7 + r2*13 + (seed|0)*5) >>> 0; // v42.6.2: seed стабилен
+      if (v2 % 4 === 0) continue;
+      wx = Math.min(x0s, x1s) + (c2 + 0.28)*fw/cols;
+      wy = tN + (r2 + 0.28)*fh/rows;
+      // v42.6.2: тёмная рама, вариация света, перекладина
+      ctx.fillStyle = 'rgba(0,0,0,0.55)';
+      ctx.fillRect(wx-1, wy-1, ww+2, wh+2);
+      if ((v2 % 5) < 2){ ctx.fillStyle = 'rgba(255,214,130,0.12)'; ctx.fillRect(wx-3, wy-3, ww+6, wh+6); }
+      ctx.fillStyle = (v2 % 5) < 2 ? col[3] : 'rgba(0,0,0,0.62)';
+      ctx.fillRect(wx, wy, ww, wh);
+      if (ww > 9){ ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fillRect(wx + ww/2, wy, 1, wh); }
+    }
+    // v42.6.2: вывеска у 40% домов — цветная полоса с тёмной рамкой
+    if (fh > 30 && sd2(seed, 14) < 0.4){
+      ctx.fillStyle = mixc(ach.awn[(seed|0) % 2], '#ffffff', 0.3);
+      ctx.fillRect(Math.min(x0s,x1s) + fw*0.12, gyN - fh*0.44, fw*0.76, Math.max(3, fh*0.07));
+      ctx.fillStyle = 'rgba(0,0,0,0.55)';
+      ctx.fillRect(Math.min(x0s,x1s) + fw*0.12, gyN - fh*0.44, fw*0.76, 2);
+      ctx.fillRect(Math.min(x0s,x1s) + fw*0.12, gyN - fh*0.37, fw*0.76, 2);
+    }
+    // v42.6.2: карниз по верху фасада и тёмный проём входа
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    ctx.fillRect(Math.min(x0s, x1s), tN, fw, Math.max(2, fh*0.04));
+    if (fh > 40){
+      ctx.fillStyle = 'rgba(0,0,0,0.42)';
+      ctx.fillRect(Math.min(x0s, x1s), gyN - fh*0.2, fw, fh*0.2);
+      ctx.fillStyle = 'rgba(255,214,130,0.45)';
+      ctx.fillRect(Math.min(x0s, x1s) + fw*0.14, gyN - fh*0.15, fw*0.16, fh*0.15);
+      ctx.fillRect(Math.min(x0s, x1s) + fw*0.62, gyN - fh*0.15, fw*0.16, fh*0.15);
+      ctx.fillStyle = 'rgba(0,0,0,0.5)';
+      ctx.fillRect(Math.min(x0s, x1s) + fw*0.38, gyN - fh*0.16, fw*0.24, fh*0.16);
+    }
+  }
+  // v42.6.2: антенна на высоком здании с красным огоньком
+  if (fh > 60){
+    ctx.globalAlpha = fa;
+    var axx = (x0s + x1s)/2, ah = Math.min(fh*0.18, 26);
+    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    ctx.fillRect(axx-1, tN - ah, 2, ah);
+    ctx.fillStyle = 'rgba(255,80,80,0.8)';
+    ctx.fillRect(axx-2, tN - ah - 2, 4, 3);
+  }
+  ctx.globalAlpha = 1;
+}
+function drawSideCity(){
+  if (S.mode === 'over') return;
+  // v42.6.2: боковой город отключён. Он дублировал ленту в одной полосе у кромки
+  // и рисовал свои глухие коробки ПОВЕРХ фасадов ленты (порядок вызовов в рендере:
+  // drawRoadDecor -> drawSideCity). Улицу теперь рисует только лента: в buildSlot
+  // заслон уже правильный — дом живёт, пока его дальний край (z+глубина) не пройдёт
+  // за спину перса; витрины/козырьки/вывески/балконы есть в box() ленты.
+  return;
+  var STEP2 = 5.5, DRAW2 = 78, k2; // v42.6.2: улица тянется к горизонту
+  var bi2 = Math.floor(S.dist / BLEN) % BIOMES.length;
+  var col = SCITY[((bi2 % 5) + 5) % 5];
+  var ach = ARCH[((bi2 % 5) + 5) % 5]; // v42.6.2: архитектурная палитра биома
+  var i0 = Math.ceil((S.dist + 0.5) / STEP2), i1 = Math.floor((S.dist + DRAW2) / STEP2);
+  for (k2 = i1; k2 >= i0; k2--){
+    var z = k2*STEP2 - S.dist;
+    var kzf = Math.min(1, Math.max(0, z/36)); // v42.6.2: профиль улицы — низко у перса, выше вдаль
+    if (z < 0.4 || z > DRAW2) continue;
+    // в туннеле и у входа не рисуем — здания не протыкают кирпич
+    if (S.tunA > -1e8 && S.dist + z > S.tunA - 12 && S.dist + z < S.tunB + 3) continue;
+    // v42.6.2: дом исчезает только за спиной перса — растворение перед камерой убрано
+    var fa = Math.min(1, (DRAW2 - z)/38); // v42.6.2: мягкое затухание
+    if (z < -6.6) continue; // дальний край дома (до +5,9) уже позади
+    for (var side = -1; side <= 1; side += 2){
+      var seed = k2*8 + (side > 0 ? 3 : 5);
+      var r1 = sd2(seed, 1), r2 = sd2(seed, 2), r3 = sd2(seed, 3), r4 = sd2(seed, 4);
+      var off = 0.15 + r1*0.16, w = 1.7 + r2*1.6; // v42.6.2: дома прижаты к дороге
+      var x0 = side*(ROADW + off), x1 = side*(ROADW + off + w);
+      var colH = [mixc(col[0], ach.walls[seed % 3], 0.5), col[1], mixc(col[2], ach.roof, 0.3), col[3]]; // v42.6.2: свой тон дома
+      sideCityBox(side, z, z + 5.6 + r4*0.3, x0, x1, 2.1 + r3*2.3 + kzf*(1.9 + r3*3.3), colH, fa, seed, ach);
+      // второй ряд глубже к краю экрана — обычно выше: застройка до краёв
+      if (r1 < 0.78){
+        var seed2 = seed + 11;
+        var r5 = sd2(seed2, 1), r6 = sd2(seed2, 2), r7 = sd2(seed2, 3), r8 = sd2(seed2, 4);
+        var off2 = off + w + 0.06 + r5*0.07; // v42.6.2: ряды встык
+        sideCityBox(side, z + 0.5, z + 0.5 + 5.6 + r8*0.3, side*(ROADW + off2),
+                    side*(ROADW + off2 + 1.7 + r6*1.3), 2.3 + r7*2.3 + kzf*(2.0 + r7*4.0), colH, fa*0.92, seed2, ach);
+      }
+    }
+  }
+}
 function drawScene(){
   var hor = horizonY();
   var quiet = S.mode === 'over'; // мёртвый кадр: без линий-украшений, только заливки
@@ -4211,33 +4420,50 @@ function drawScene(){
 
   // небо
   ctx.fillStyle = gradSky(hor); ctx.fillRect(-200, -200, W + 400, hor + 250);
-  // звёзды: мерцание квантуется в 4 корзины прозрачности — каждый кадр
-  // всего 4 заливки-пути вместо 60 отдельных дуг со сменой globalAlpha
+  // облака: дневное небо — позиции звёзд превращены в облака, 4 корзины
+  // прозрачности сохранены — те же 4 заливки-пути вместо 60 дуг
   var i, st, bk, a;
-  ctx.fillStyle = '#cfd3e0';
   for (bk = 0; bk < 4; bk++){
-    ctx.globalAlpha = 0.3 + bk * 0.17;
+    ctx.globalAlpha = 0.5 + bk * 0.14;
+    ctx.fillStyle = '#ffffff';
     ctx.beginPath();
     for (i = 0; i < stars.length; i++){
+      if ((Math.imul(i*7 + 3, 2654435761) >>> 0) % 4 !== bk) continue;
       st = stars[i];
-      a = 0.25 + 0.55 * Math.abs(Math.sin(S.time * 0.8 + st.tw));
-      if ((a * 3.99 | 0) === bk){
-        ctx.moveTo(st.x * W + st.r, st.y * hor);
-        ctx.arc(st.x * W, st.y * hor, st.r, 0, 6.2832);
-      }
+      var cx0 = ((st.x + S.time * 0.006) % 1) * (W + 140) - 70;
+      var cy0 = st.y * hor, r0 = 9 + (i % 5) * 9;
+      ctx.moveTo(cx0 + r0, cy0);
+      ctx.arc(cx0, cy0, r0, 0, 6.2832);
+      ctx.arc(cx0 + r0 * 0.9, cy0 - r0 * 0.3, r0 * 0.62, 0, 6.2832);
+      ctx.arc(cx0 - r0 * 0.95, cy0 - r0 * 0.12, r0 * 0.5, 0, 6.2832);
     }
     ctx.fill();
   }
   ctx.globalAlpha = 1;
-  // луна
-  ctx.fillStyle = '#e8e9f0';
-  ctx.beginPath(); ctx.arc(W * 0.78, hor * 0.38, Math.min(W, H) * 0.055, 0, 6.2832); ctx.fill();
-  ctx.fillStyle = S.pal.skyBot;
-  ctx.beginPath(); ctx.arc(W * 0.78 - Math.min(W, H) * 0.02, hor * 0.36, Math.min(W, H) * 0.045, 0, 6.2832); ctx.fill();
+  // солнце с двухслойным ореолом
+  var sunX = W * 0.78, sunY = hor * 0.22, sunR = Math.min(W, H) * 0.06;
+  ctx.fillStyle = 'rgba(255,224,150,0.35)';
+  ctx.beginPath(); ctx.arc(sunX, sunY, sunR * 2.6, 0, 6.2832); ctx.fill();
+  ctx.fillStyle = 'rgba(255,236,180,0.55)';
+  ctx.beginPath(); ctx.arc(sunX, sunY, sunR * 1.6, 0, 6.2832); ctx.fill();
+  ctx.fillStyle = '#ffe9b0';
+  ctx.beginPath(); ctx.arc(sunX, sunY, sunR, 0, 6.2832); ctx.fill();
+
+  // дымка у горизонта: дальние силуэты бледнеют — глубина как у референса
+  if (!mistGrad || mistGrad.key !== hor | 0 || mistGrad.key2 !== S.pal.skyBot){
+    var mg = ctx.createLinearGradient(0, hor * 0.42, 0, hor);
+    mg.addColorStop(0, 'rgba(255,255,255,0)');
+    mg.addColorStop(1, S.pal.skyBot);
+    mistGrad = { key: hor | 0, key2: S.pal.skyBot, g: mg };
+  }
 
   // дальние дома
   drawCityLayer(cityB, 0.06, S.pal.cityFar, hor, 0);
   drawCityLayer(cityA, 0.13, S.pal.cityNear, hor, 1);
+
+  // v42.6.2: дымка ПОВЕРХ дальнего города — дальние силуэты бледнеют в небо, как у референса
+  ctx.fillStyle = mistGrad.g;
+  ctx.fillRect(-200, hor * 0.42, W + 400, hor * 0.65);
 
   // земля — видимая поверхность: ниже линии земли ничего не рисуется, вся площадь закрыта землёй
   var earth = gradEarth(hor);
@@ -4268,22 +4494,55 @@ function drawScene(){
 
   // туннель на границе биомов
   drawTunnel();
-  // v41.21.32: придорожный декор биома — по бокам на всём протяжении
+  // v42.6.2: придорожный декор биома — по бокам на всём протяжении
   drawRoadDecor();
+  drawSideCity(); // v42.6.2: боковая застройка от дороги к краям
 
   if (!quiet){
-    // шпалы
-    ctx.strokeStyle = 'rgba(255,255,255,0.05)';
-    ctx.lineWidth = 2;
+    // v42.6.2: шпалы — тёплый дуб, только под линиями, как в метро
+    ctx.strokeStyle = 'rgba(122,86,52,0.8)';
+    ctx.lineWidth = 2.4; // v42.6.2: шпалы контрастнее
     var step = 2.2, off = S.dist % step, z0;
     ctx.beginPath(); // все шпалы — одним путём
     for (z0 = 90; z0 > -4; z0 -= step){
       var zt = z0 - off;
-      if (zt < -3 || (S.dist + zt > S.tunA && S.dist + zt < S.tunB)) continue; // v41.21.32: в туннеле — кирпичный пол
-      ctx.moveTo(sx(-ROADW, zt), gy(zt));
-      ctx.lineTo(sx(ROADW, zt), gy(zt));
+      if (zt < -3 || (S.dist + zt > S.tunA && S.dist + zt < S.tunB)) continue; // v42.6.2: в туннеле — кирпичный пол
+      for (var lt = 0; lt < 3; lt++){
+        var lxT = LANES[lt] * LANEW;
+        ctx.moveTo(sx(lxT - 1.05, zt), gy(zt));
+        ctx.lineTo(sx(lxT + 1.05, zt), gy(zt));
+      }
     }
     ctx.stroke();
+  }
+  if (!quiet){
+    // v42.6.2: рельсы Subway-стиля — стальная пара по каждой линии, толщина растёт к игроку
+    var rstep = 1.4, zr;
+    // v42.6.2: рельсы контрастнее — гравийная подложка, тёмная база, яркая сталь
+    var rbands = [[6, -4, 3.4], [26, 6, 2.0], [58, 26, 1.2], [90, 58, 0.7]];
+    for (var bI = 0; bI < 4; bI++){
+      ctx.beginPath();
+      for (zr = rbands[bI][0]; zr > rbands[bI][1]; zr -= rstep){
+        var zAm = zr + rstep * 0.5;
+        if (S.dist + zAm > S.tunA && S.dist + zAm < S.tunB) continue; // в туннеле — кирпичный пол
+        for (var lr2 = 0; lr2 < 3; lr2++){
+          var lx2 = LANES[lr2] * LANEW;
+          ctx.moveTo(sx(lx2 - 0.5, zr), gy(zr));
+          ctx.lineTo(sx(lx2 - 0.5, zr + rstep), gy(zr + rstep));
+          ctx.moveTo(sx(lx2 + 0.5, zr), gy(zr));
+          ctx.lineTo(sx(lx2 + 0.5, zr + rstep), gy(zr + rstep));
+        }
+      }
+      ctx.lineWidth = rbands[bI][2] * 3.6; // v42.6.2: гравий под парой рельсов
+      ctx.strokeStyle = 'rgba(52,48,44,0.55)';
+      ctx.stroke();
+      ctx.lineWidth = rbands[bI][2] * 1.7; // тёмная база рельса
+      ctx.strokeStyle = 'rgba(72,76,86,0.95)';
+      ctx.stroke();
+      ctx.lineWidth = rbands[bI][2] * 0.85; // яркая сталь с бликом — читается на любом асфальте
+      ctx.strokeStyle = bI > 1 ? 'rgba(216,224,236,0.95)' : 'rgba(244,248,254,0.98)';
+      ctx.stroke();
+    }
   }
   if (!quiet){
     // разделители линий (пунктир)
@@ -4293,7 +4552,7 @@ function drawScene(){
     [-1.2, 1.2].forEach(function(lx){
       ctx.beginPath(); // весь пунктир линии — одним путём
       for (z0 = 90; z0 > -4.2; z0 -= dstep){
-        var z1 = z0 - doff; if (z1 < -3 || (S.dist + z1 > S.tunA && S.dist + z1 < S.tunB)) continue; // v41.21.32
+        var z1 = z0 - doff; if (z1 < -3 || (S.dist + z1 > S.tunA && S.dist + z1 < S.tunB)) continue; // v42.6.2
         var z2 = z1 + 1.3;
         ctx.moveTo(sx(lx, z1), gy(z1)); ctx.lineTo(sx(lx, z2), gy(z2));
       }
@@ -4301,7 +4560,7 @@ function drawScene(){
     });
   }
   if (!quiet){
-    // отбойники (v41.21.32: в туннеле прячутся — там кирпичный пол)
+    // отбойники (v42.6.2: в туннеле прячутся — там кирпичный пол)
     ctx.strokeStyle = 'rgba(255,255,255,0.10)';
     ctx.lineWidth = 4;
     var tun_oA = S.tunA > -1e8 ? S.tunA - S.dist : 90.01;
@@ -4385,10 +4644,16 @@ function drawScene(){
   // охранная виньетка
   if (S.guard && !S.guard.leaving){
     var pulse = 0.10 + 0.10 * Math.abs(Math.sin(S.time * 5));
-    var vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
-    vg.addColorStop(0, 'rgba(224,49,63,0)');
-    vg.addColorStop(1, 'rgba(224,49,63,' + pulse.toFixed(3) + ')');
-    ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+    var vk = W + 'x' + H;
+    if (!S.vig || S.vig.k !== vk){
+      var vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
+      vg.addColorStop(0, 'rgba(224,49,63,0)');
+      vg.addColorStop(1, 'rgba(224,49,63,1)');
+      S.vig = { k: vk, g: vg };
+    }
+    ctx.globalAlpha = pulse;
+    ctx.fillStyle = S.vig.g; ctx.fillRect(0, 0, W, H);
+    ctx.globalAlpha = 1;
   }
   // вспышка удара
   if (S.flash > 0){
@@ -4402,7 +4667,7 @@ function drawScene(){
     ctx.fillText('←  свайп в сторону  →', W / 2, H * 0.20);
     ctx.fillText('↑ прыжок   ·   ↓ подкат', W / 2, H * 0.20 + 22);
   }
-  // v41.21.32: серый полумрак убран — туннель рисуется в полную яркость
+  // v42.6.2: серый полумрак убран — туннель рисуется в полную яркость
   drawTunLamp(); // свет лампочки освещает туннель напрямую
   drawSpeedFX();
   ctx.restore();
@@ -4412,18 +4677,18 @@ function drawScene(){
   ctx.textAlign = 'right';
   ctx.textBaseline = 'bottom';
   // ARK-CANARY-9F41: оригинальный код игры ARK, авторская копия.
-  ctx.fillText('ARK v41.21.32', W - 10, H - 12);
+  ctx.fillText('ARK v42.6.2', W - 10, H - 12);
 }
 
 // слой города рисуется в offscreen-канвас один раз и дальше каждый кадр
 // просто переносится двумя drawImage (десятки окон на кадр превращаются в два переноса)
 function buildCityLayer(list, color, hor){
   var loop = 1.35, i, b, rep2;
-  var cw = Math.ceil(loop * W), ch2 = Math.ceil(hor);
+  var loopW = Math.max(1, Math.round(loop * W)), cw = loopW, ch2 = Math.ceil(hor);
   var c = document.createElement('canvas');
   c.width = cw; c.height = ch2;
   var g = c.getContext('2d');
-  var loopW = loop * W;
+  // v42.6.2: шаг лупа целочисленный и равен ширине канваса — стык копий без наложения
   for (i = 0; i < list.length; i++){
     b = list[i];
     var bw = b.w * W, bh = b.h * hor;
@@ -4438,6 +4703,8 @@ function buildCityLayer(list, color, hor){
       var rows = Math.max(1, Math.floor(bh / (hor * 0.07)));
       for (var c2 = 0; c2 < cols; c2++) for (var r2 = 0; r2 < rows; r2++){
         if ((c2 * 7 + r2 * 13 + i * 5) % 4 === 0) continue;
+        // v42.6.2: часть окон горит тёплым — живой ночной город
+        g.fillStyle = ((c2 * 11 + r2 * 7 + i * 13) % 9 < 2) ? 'rgba(40,52,76,0.55)' : 'rgba(255,255,255,0.28)';
         g.fillRect(x0 + 3 + c2 * (bw - 6) / cols, ch2 - bh + 4 + r2 * (bh - 6) / rows, Math.max(2, bw / cols - 4), Math.max(2, bh / rows - 5));
       }
     }
@@ -4445,8 +4712,8 @@ function buildCityLayer(list, color, hor){
   return c;
 }
 function drawCityLayer(list, par, color, hor, li){
-  var loop = 1.35, loopW = loop * W;
-  var key = li + '|' + color + '|' + Math.round(hor) + '|' + Math.round(W);
+  var loop = 1.35, loopW = Math.max(1, Math.round(loop * W));
+  var key = li + '|' + color + '|' + Math.round(hor) + '|' + Math.round(W) + '|' + loopW;
   var cc = cityCv[li];
   if (!cc || cc.key !== key){
     // при смене биома цвет меняется каждый кадр — пересборка раз в 120 мс,
@@ -4491,7 +4758,7 @@ function getBrickPat(){
   return brickPat;
 }
 // четырёхугольник с непрозрачной основой и кирпичной кладкой поверх;
-// сдвиг паттерна по вертикали — кирпичи «едут» навстречу бегу
+// v42.6.2: паттерн закреплён на экране — кирпич больше не «едет» и не рябит
 function fillBrick(x1, y1, x2, y2, x3, y3, x4, y4){
   ctx.save();
   ctx.beginPath();
@@ -4499,7 +4766,6 @@ function fillBrick(x1, y1, x2, y2, x3, y3, x4, y4){
   ctx.closePath();
   ctx.fillStyle = '#4b4b52'; // непрозрачная основа
   ctx.fill();
-  ctx.translate(0, (S.dist * 7) % 32);
   ctx.fillStyle = getBrickPat();
   ctx.fill();
   ctx.restore();
@@ -4512,8 +4778,158 @@ function fillBrick(x1, y1, x2, y2, x3, y3, x4, y4){
 // ---------- туннель: переход между биомами ----------
 // стоит на границе биома в мировых метрах: подъезжаешь — въезжаешь,
 // внутри палитра плавно перетекает в следующую зону, на выходе новый биом
+// v42.6.2: пол туннеля по биому — асфальт (неон-город, ночные руины)
+// или бетон (земля/руины, пустыня, джунгли). Швы и трещины едут вместе с миром.
+var TF_TINT = ['rgba(120,100,70,0.10)','rgba(40,160,220,0.07)','rgba(220,160,90,0.10)',
+               'rgba(60,160,80,0.09)','rgba(120,80,200,0.08)'];
+function tunFloor(z0, z1, bi, RW2){
+  var asphalt = (bi === 1 || bi === 4);
+  ctx.beginPath();
+  ctx.moveTo(sx(-RW2, z0), gy(z0)); ctx.lineTo(sx(RW2, z0), gy(z0));
+  ctx.lineTo(sx(RW2, z1), gy(z1));  ctx.lineTo(sx(-RW2, z1), gy(z1));
+  ctx.closePath();
+  ctx.fillStyle = asphalt ? '#2b2b31' : '#67676e';
+  ctx.fill();
+  ctx.save(); ctx.clip();
+  var k, zz;
+  if (!asphalt){ // бетон: продольные швы плит
+    ctx.strokeStyle = 'rgba(40,40,46,0.5)'; ctx.lineWidth = 2;
+    var cols = [-RW2*0.5, 0, RW2*0.5];
+    var z0c = Math.max(z0, -1.5);
+    for (k = 0; k < cols.length; k++){
+      ctx.beginPath();
+      ctx.moveTo(sx(cols[k], z0c), gy(z0c)); ctx.lineTo(sx(cols[k], z1), gy(z1));
+      ctx.stroke();
+    }
+  }
+  var step = asphalt ? 9 : 3.5; // поперечные швы едут вместе с миром
+  var wr = Math.ceil((S.dist + z0) / step) * step;
+  ctx.strokeStyle = asphalt ? 'rgba(0,0,0,0.35)' : 'rgba(40,40,46,0.55)';
+  while ((zz = wr - S.dist) < z1 + 0.5){
+    if (zz > Math.max(z0, -0.5)){
+      ctx.lineWidth = Math.max(1, uy(zz) * 0.05);
+      ctx.beginPath();
+      ctx.moveTo(sx(-RW2, zz), gy(zz)); ctx.lineTo(sx(RW2, zz), gy(zz));
+      ctx.stroke();
+    }
+    wr += step;
+  }
+  if (asphalt){ // детерминированные трещины асфальта
+    ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+    var rnd = (12345 + bi * 7919) >>> 0, fx, zz2, zz3, fx2;
+    for (k = 0; k < 5; k++){
+      rnd = (Math.imul(rnd, 1664525) + 1013904223) >>> 0;
+      fx = ((rnd % 1000) / 1000 - 0.5) * RW2 * 1.4;
+      rnd = (Math.imul(rnd, 1664525) + 1013904223) >>> 0;
+      zz2 = Math.min(z0 + (rnd % 1000) / 1000 * (z1 - z0) + 0.4, z1 - 0.3);
+      if (zz2 < -1.2) zz2 = -1.2;
+      rnd = (Math.imul(rnd, 1664525) + 1013904223) >>> 0;
+      zz3 = Math.min(z1 - 0.05, zz2 + 2 + (rnd % 1000) / 1000 * 4);
+      rnd = (Math.imul(rnd, 1664525) + 1013904223) >>> 0;
+      fx2 = fx + ((rnd % 1000) / 1000 - 0.5) * 1.6;
+      ctx.lineWidth = Math.max(1, uy(zz2) * 0.035);
+      ctx.beginPath();
+      ctx.moveTo(sx(fx, zz2), gy(zz2));
+      ctx.lineTo(sx((fx + fx2) / 2, (zz2 + zz3) / 2), gy((zz2 + zz3) / 2));
+      ctx.lineTo(sx(fx2, zz3), gy(zz3));
+      ctx.stroke();
+    }
+  }
+  ctx.fillStyle = TF_TINT[bi % TF_TINT.length]; // тинт биома поверх
+  ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  ctx.restore();
+}
+function tunH(){ // v42.6.2: высота свода туннеля — всегда выше уровня глаз камеры
+  return Math.max(5.2, H * 0.61 / (W * 0.155) + 1.6);
+}
+// v42.6.2: кладка по перспективе — четырёхугольник с кирпичом; масштаб
+// паттерна s и якорь (tx, ty) привязаны к мировым координатам: кирпич крупный
+// вблизи, мелкий вдали, ряды и швы непрерывны от полосы к полосе
+function fillBrickA(x1, y1, x2, y2, x3, y3, x4, y4, s, tx, ty){
+  ctx.save();
+  ctx.translate(tx, ty); ctx.scale(s, s);
+  ctx.beginPath();
+  ctx.moveTo((x1 - tx)/s, (y1 - ty)/s); ctx.lineTo((x2 - tx)/s, (y2 - ty)/s);
+  ctx.lineTo((x3 - tx)/s, (y3 - ty)/s); ctx.lineTo((x4 - tx)/s, (y4 - ty)/s);
+  ctx.closePath();
+  ctx.fillStyle = '#4b4b52'; // непрозрачная основа
+  ctx.fill();
+  ctx.fillStyle = getBrickPat();
+  ctx.fill();
+  ctx.restore();
+}
+// v42.6.2: стены и свод туннеля полосами по глубине (шаг по 1/z — полосы
+// чаще вблизи). В каждой полосе масштаб паттерна равен проекции: кладка
+// «лежит» на поверхностях, у камеры кирпич гигантский, вдали мелкий
+function tunWalls(zn, zF, RW2, Hc){
+  var K = uy(6), k, za, zb, zm, s, tx, ty, w, wA, wMax, zSkip;
+  var xa, ga, ta, xb, gb, tb;
+  if (zF <= 0.42) return;
+  // прикатная полоса у камеры: кирпич-гигант, стены смыкаются с краями экрана
+  if (zn < 0.4){
+    za = zn; zb = 0.4; s = uy(0.5)/K;
+    xa = sx(-RW2, za); ga = gy(za); ta = ga - uy(za)*Hc;
+    xb = sx(-RW2, zb); gb = gy(zb); tb = gb - uy(zb)*Hc;
+    fillBrickA(xa, ga, xb, gb, xb, tb, xa, ta, s, xa - s*(((S.dist+za)*K)%64+64)%64, ga);
+    xa = sx(RW2, za); xb = sx(RW2, zb);
+    fillBrickA(xb, ga, xa, gb, xa, ta, xb, tb, s, xb - s*(((S.dist+za)*K)%64+64)%64, ga);
+  }
+  // v42.6.2: полосы кладки на МИРОВОЙ сетке (кратно 1,8) — кладка едет
+  // вместе с миром и не мерцает; вдали кирпич мельче ~2px не рисуется,
+  // там остаётся ровный непрозрачный тон — нет ряби алиасинга
+  var zN41 = Math.max(zn, 0.401), zF41 = Math.max(zF, 0.402);
+  wA = Math.ceil((S.dist + zN41) / 1.8) * 1.8;
+  wMax = S.dist + zF41;
+  zSkip = -1;
+  for (w = wA; w < wMax; w += 1.8){
+    za = w - S.dist; zb = Math.min(w + 1.8, wMax) - S.dist;
+    zm = (za + zb) * 0.5;
+    s = uy(zm) / K;
+    if (s * 64 < 2){ if (zSkip < 0) zSkip = za; continue; }
+    xa = sx(-RW2, za); ga = gy(za); ta = ga - uy(za)*Hc;
+    xb = sx(-RW2, zb); gb = gy(zb); tb = gb - uy(zb)*Hc;
+    tx = xa - s*(((w*K)%64+64)%64); ty = gy(zm);
+    fillBrickA(xa, ga, xb, gb, xb, tb, xa, ta, s, tx, ty); // левая стена
+    xa = sx(RW2, za); xb = sx(RW2, zb);
+    fillBrickA(xa, ga, xb, gb, xb, tb, xa, ta, s, tx, ty); // правая стена
+    // свод: ряды кладки идут по глубине, швы — по ширине
+    tx = sx(0, za);
+    ty = (ga - uy(za)*Hc) - s*(((w*K)%32+32)%32);
+    fillBrickA(xa, ta, xb, ta, xb, tb, xa, tb, s, tx, ty);
+  }
+  if (zSkip >= 0){ // дальний сегмент: ровный тон вместо рябящей мелочи
+    ctx.fillStyle = '#4b4b52';
+    ctx.beginPath();
+    ctx.moveTo(sx(-RW2, zSkip), gy(zSkip));
+    ctx.lineTo(sx(-RW2, zF41), gy(zF41));
+    ctx.lineTo(sx(-RW2, zF41), gy(zF41) - uy(zF41)*Hc);
+    ctx.lineTo(sx(-RW2, zSkip), gy(zSkip) - uy(zSkip)*Hc);
+    ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(sx(RW2, zSkip), gy(zSkip));
+    ctx.lineTo(sx(RW2, zF41), gy(zF41));
+    ctx.lineTo(sx(RW2, zF41), gy(zF41) - uy(zF41)*Hc);
+    ctx.lineTo(sx(RW2, zSkip), gy(zSkip) - uy(zSkip)*Hc);
+    ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(sx(-RW2, zSkip), gy(zSkip) - uy(zSkip)*Hc);
+    ctx.lineTo(sx(RW2, zSkip), gy(zSkip) - uy(zSkip)*Hc);
+    ctx.lineTo(sx(RW2, zF41), gy(zF41) - uy(zF41)*Hc);
+    ctx.lineTo(sx(-RW2, zF41), gy(zF41) - uy(zF41)*Hc);
+    ctx.closePath(); ctx.fill();
+  }
+  // свод темнее стен — читается как крыша
+  var zN2 = Math.max(zn, 0.401);
+  ctx.fillStyle = 'rgba(0,0,0,0.34)';
+  ctx.beginPath();
+  ctx.moveTo(sx(-RW2, zN2), gy(zN2) - uy(zN2)*Hc);
+  ctx.lineTo(sx(RW2, zN2), gy(zN2) - uy(zN2)*Hc);
+  ctx.lineTo(sx(RW2, zF), gy(zF) - uy(zF)*Hc);
+  ctx.lineTo(sx(-RW2, zF), gy(zF) - uy(zF)*Hc);
+  ctx.closePath(); ctx.fill();
+}
 function drawTunnel(){
-  S.tunDim = 0; S.tunA = -1e9; S.tunB = -1e9; // v41.21.32: зона кирпичного пола
+  S.tunDim = 0; S.tunA = -1e9; S.tunB = -1e9; // v42.6.2: зона кирпичного пола
   if (S.mode === 'over') return; // мёртвый кадр: туннель не рисуем — стены не останутся по краям экрана
   if (!S.pal.tunnel) return;
   var nb = Math.round(S.dist / BLEN) * BLEN; // ближайшая граница биома в метрах
@@ -4527,24 +4943,25 @@ function drawTunnel(){
     return;
   }
   var zn = Math.max(zN, -2.8);                     // внутри туннеля ближний срез уходит за камеру
-  var RW2 = ROADW + 1.7, Hc = 5.2;                 // полуширина и высота туннеля, юниты
+  var RW2 = ROADW + 1.7, Hc = tunH();                 // полуширина и высота туннеля, юниты
   var gN = gy(zn), gF = gy(zF);
   var yNT = gN - uy(zn) * Hc, yNF = gF - uy(zF) * Hc;
   var xNL = sx(-RW2, zn), xFL = sx(-RW2, zF);
   var xNR = sx(RW2, zn),  xFR = sx(RW2, zF);
   // стены: серый кирпич, непрозрачный — сквозь туннель ничего не просвечивает
-  // v41.21.32: потолка больше нет — сверху открыт фон биома
-  fillBrick(xNL, gN, xFL, gF, xFL, yNF, xNL, yNT);   // левая стена
-  fillBrick(xNR, gN, xFR, gF, xFR, yNF, xNR, yNT);   // правая стена
-  // v41.21.32: пол туннеля — тот же серый кирпич, что и стены
-  var zF2 = Math.max(zN, -3), xFL2 = sx(-RW2, zF2), xFR2 = sx(RW2, zF2), gN2 = gy(zF2);
-  fillBrick(xFL2, gN2, xFR2, gN2, xNR, gF, xFL, gF);
-  ctx.fillStyle = 'rgba(0,0,0,0.16)'; // пол чуть темнее стен — читается как дорога
-  ctx.beginPath();
-  ctx.moveTo(xFL2, gN2); ctx.lineTo(xFR2, gN2); ctx.lineTo(xNR, gF); ctx.lineTo(xFL, gF);
-  ctx.closePath(); ctx.fill();
-  // v41.21.32: серая заливка над кромкой убрана — потолка нет
-  // тёмный просвет дальнего конца — глубина
+  tunWalls(zn, zF, RW2, Hc); // v42.6.2: кладка на стены и свод по перспективе
+  if (zN <= 0.2){ // v42.6.2: камера внутри — всё над сводом закрашено насильно
+    var yCv = Math.max(0, yNT);
+    if (yCv > 0){
+      fillBrick(0, 0, W, 0, W, yCv, 0, yCv);
+      ctx.fillStyle = 'rgba(0,0,0,0.34)';
+      ctx.fillRect(0, 0, W, yCv);
+    }
+  }
+  // v42.6.2: пол туннеля — асфальт или бетон по биому (см. tunFloor)
+  var zF2 = Math.max(zN, -3);
+  var biT = ((Math.round((S.tunA + TUN_W / 2) / BLEN)) % 5 + 5) % 5;
+  tunFloor(zF2, zF, biT, RW2);  // тёмный просвет дальнего конца — глубина
   ctx.fillStyle = 'rgba(0,0,4,0.8)';
   ctx.beginPath();
   ctx.moveTo(xFL, gF); ctx.lineTo(xFR, gF); ctx.lineTo(xFR, yNF); ctx.lineTo(xFL, yNF);
@@ -4562,7 +4979,7 @@ function drawTunnel(){
     }
     wr += step;
   }
-  // v41.21.32: лампочка туннеля — провод, патрон, тёплая колба, пятно света на полу
+  // v42.6.2: лампочка туннеля — провод, патрон, тёплая колба, пятно света на полу
   var zc = nb - S.dist;
   if (zc > -1 && zc < 60){
     var xc0 = sx(0, zc), yg0 = gy(zc);
@@ -4575,27 +4992,43 @@ function drawTunnel(){
     ctx.fillRect(xc0 - uS * 0.09, yBulb - uS * 0.12, uS * 0.18, uS * 0.16);
     var rr = uS * (ROADW + 1.2);
     if (rr > 4){
-      var lg = ctx.createRadialGradient(xc0, yg0, 0, xc0, yg0, rr);
-      lg.addColorStop(0, 'rgba(255,214,130,0.30)');
-      lg.addColorStop(0.55, 'rgba(255,190,90,0.12)');
-      lg.addColorStop(1, 'rgba(255,190,90,0)');
-      ctx.fillStyle = lg;
+      ctx.fillStyle = 'rgba(255,190,90,0.10)';
+      ctx.beginPath();
+      if (ctx.ellipse) ctx.ellipse(xc0, yg0, rr, rr * 0.45, 0, 0, 6.2832);
+      else ctx.rect(xc0 - rr, yg0 - rr * 0.45, rr * 2, rr * 0.9);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,214,130,0.20)';
       ctx.beginPath();
       if (ctx.ellipse) ctx.ellipse(xc0, yg0, rr, rr * 0.45, 0, 0, 6.2832);
       else ctx.rect(xc0 - rr, yg0 - rr * 0.45, rr * 2, rr * 0.9);
       ctx.fill();
     }
     var br = Math.max(3, uS * 0.16);
-    var bg2 = ctx.createRadialGradient(xc0, yBulb, 0, xc0, yBulb, br * 2.2);
-    bg2.addColorStop(0, 'rgba(255,236,170,0.95)');
-    bg2.addColorStop(0.4, 'rgba(255,205,110,0.55)');
-    bg2.addColorStop(1, 'rgba(255,190,90,0)');
-    ctx.fillStyle = bg2;
+    ctx.fillStyle = 'rgba(255,205,110,0.30)';
     ctx.beginPath(); ctx.arc(xc0, yBulb, br * 2.2, 0, 6.2832); ctx.fill();
     ctx.fillStyle = '#fff3c4';
     ctx.beginPath(); ctx.arc(xc0, yBulb, br * 0.55, 0, 6.2832); ctx.fill();
   }
-  drawTunDecor(zn, zF, RW2); // v41.21.32: декор биома по бокам
+  drawTunDecor(zn, zF, RW2); // v42.6.2: декор биома по бокам
+
+  // v42.6.2: кирпичный фасад с тёмным проёмом — при подходе снаружи туннель
+  // виден как настоящий «рот», а не исчезающая стена
+  if (zN > 0.2){
+    var sf = uy(zN) / uy(6); // v42.6.2: кладка фасада масштабируется дистанцией
+    fillBrickA(xNL, gN, xNR, gN, xNR, yNT, xNL, yNT, sf, xNL - sf*((zN*uy(6))%64), gN);
+    var Ho = Hc - 0.9, yo = gN - uy(zN) * Ho;
+    ctx.fillStyle = 'rgba(2,2,6,0.92)';
+    ctx.beginPath();
+    ctx.moveTo(sx(-ROADW, zN), gN); ctx.lineTo(sx(ROADW, zN), gN);
+    ctx.lineTo(sx(ROADW, zN), yo); ctx.lineTo(sx(-ROADW, zN), yo);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(22,18,14,0.85)';
+    ctx.lineWidth = Math.max(2, uy(zN) * 0.14);
+    ctx.beginPath();
+    ctx.moveTo(sx(-ROADW, zN), gN); ctx.lineTo(sx(ROADW, zN), gN);
+    ctx.lineTo(sx(ROADW, zN), yo); ctx.lineTo(sx(-ROADW, zN), yo);
+    ctx.closePath(); ctx.stroke();
+  }
   // полумрак: глубже в туннель — темнее сцена
   if (zN < 0 && zF > 0){
     var edge = Math.min(-zN, zF) / (TUN_W / 2); // 0 у входа/выхода, 1 в середине
@@ -4603,7 +5036,7 @@ function drawTunnel(){
   }
 }
 
-// v41.21.32: придорожный декор — строения и сооружения биома (не просто блоки):
+// v42.6.2: придорожный декор — строения и сооружения биома (не просто блоки):
 // каменные башни-руины, небоскрёбы, глинобитные дома и пирамиды с пальмами,
 // гигантские деревья джунглей, обелиски, колонны и арки ночных руин.
 // Детерминированный псевдослучай от мирового индекса: картинка стабильна от кадра к кадру.
@@ -4633,7 +5066,7 @@ function rdBox(wx,zN,d,w,h,base,side,yl){
   rdQ(fL,fT, fR,fT, fR,fY, fL,fY, base);
   return { x1:fL, x2:fR, yT:fT, yG:fY, sc:uxN };
 }
-// ══ БЛОК 25b: ЗАСТРОЙКА ВДОЛЬ ДОРОГИ (v41.21.32) ════════════════════
+// ══ БЛОК 25b: ЗАСТРОЙКА ВДОЛЬ ДОРОГИ (v42.6.2) ════════════════════
 // Непрерывная лента зданий по всей длине трассы с двух сторон: правый
 // ряд сдвинут на полшага к левому — улица читается цельной. Здания
 // идут парами одинаковых типов (кварталы, без «каши»), между зданиями
@@ -4642,10 +5075,11 @@ function rdBox(wx,zN,d,w,h,base,side,yl){
 // Детали выбираются детерминированным хешем слота — без Math.random.
 function drawRoadDecor(){
   if (S.mode === 'over') return;
-  var STEP = 8, DRAW = 300, i;
+  var STEP = 5.5, DRAW = 150, i;
   var i0 = Math.ceil((S.dist - 8) / STEP), i1 = Math.floor((S.dist + DRAW) / STEP);
   var bi = Math.floor(S.dist / BLEN) % BIOMES.length;
-  var LINE = ROADW + 0.9;
+  var arch = ARCH[((bi % 5) + 5) % 5]; // v42.6.2: палитра улицы текущего биома
+  var LINE = ROADW + 0.18; // v42.6.2: дома вплотную к кромке дороги
   function sd(a, b){
     var v = (Math.imul(a, 73856093) ^ Math.imul(b, 19349663)) >>> 0;
     v = Math.imul(v ^ (v >>> 13), 1274126177) >>> 0;
@@ -4653,7 +5087,14 @@ function drawRoadDecor(){
   }
   function sh(c, f){
     if(typeof c!=="string"||c.length<7)c="#888888";
-    var r = parseInt(c.slice(1,3),16), g = parseInt(c.slice(3,5),16), b2 = parseInt(c.slice(5,7),16);
+    // v42.6.2: sh понимает и hex, и rgb(...) — раньше rgb-цвет давал NaN и грань оставалась с чужим цветом
+    var r, g, b2;
+    if (c.slice(0,4) === 'rgb('){
+      var v4 = c.slice(4, c.length-1).split(',');
+      r = +v4[0]; g = +v4[1]; b2 = +v4[2];
+    } else {
+      r = parseInt(c.slice(1,3),16); g = parseInt(c.slice(3,5),16); b2 = parseInt(c.slice(5,7),16);
+    }
     return 'rgb(' + Math.round(r*f) + ',' + Math.round(g*f) + ',' + Math.round(b2*f) + ')';
   }
   function q(x1,y1,z1,x2,y2,z2,x3,y3,z3,x4,y4,z4,col){
@@ -4674,39 +5115,186 @@ function drawRoadDecor(){
   function box(side, z, w, d, h, cF, seed, fn){
     var xi = side > 0 ? LINE : -LINE, xo = xi + side*w;
     var lo = Math.min(xi,xo), hi = Math.max(xi,xo), zo = z + d;
-    q(xi,0,z-0.7, xo,0,z-0.7, xo,0,zo+0.7, xi,0,zo+0.7, 'rgba(0,0,0,.20)');
+    { var eA = sx(lo,z), eB = sx(hi,z), eC = sx(lo,zo), eD = sx(hi,zo);
+      var eMn = Math.min(eA,eB,eC,eD), eMx = Math.max(eA,eB,eC,eD);
+      if (eMx < -6 || eMn > W + 6) return; }
+    // v42.6.2: стена подтонирована под палитру биома — улица звучит в одной гамме
+    if (cF && cF[0] === '#') cF = mixc(cF, arch.walls[seed % 3], 0.45); // v42.6.2: тонировка сильнее
+    if (z > 3) q(xi,0,z-0.7, xo,0,z-0.7, xo,0,zo+0.7, xi,0,zo+0.7, 'rgba(0,0,0,.20)');
+    else if (z > 0.6){ ctx.globalAlpha = (z-0.6)/2.4; q(xi,0,z-0.7, xo,0,z-0.7, xo,0,zo+0.7, xi,0,zo+0.7, 'rgba(0,0,0,.20)'); ctx.globalAlpha = 1; }
     q(xi,0,z, xi,h,z, xi,h,zo, xi,0,zo, sh(cF,0.66));
-    q(xi,h,z, xo,h,z, xo,h,zo, xi,h,zo, sh(cF,0.82));
+    // v42.6.2: боковая грань оживает — этажи и окна в перспективе (плиты-полотна исчезают)
+    var dS = zo - z;
+    if (dS > 1.2 && h > 1.4){
+      ctx.strokeStyle = 'rgba(0,0,0,0.26)'; ctx.lineWidth = 1;
+      ctx.beginPath();
+      var flS = Math.max(2, Math.round(h/0.95));
+      for (var kS = 1; kS < flS; kS++){
+        var yS = h*kS/flS;
+        ctx.moveTo(sx(xi,z), gy(z)-yS*uy(z));
+        ctx.lineTo(sx(xi,zo), gy(zo)-yS*uy(zo));
+      }
+      ctx.stroke();
+      var wnS = Math.min(7, Math.max(2, Math.floor((dS-0.9)/0.85)));
+      for (var jS = 0; jS < wnS; jS++){
+        var vS = Math.imul(seed*13 + 91 + jS*37, 2654435761) >>> 0;
+        if (vS % 5 === 0) continue; // проём без окна — пусто читается честно
+        var kS = 1 + vS % Math.max(1, flS - 1); // окно живёт на сетке этажей
+        var y0 = h*(kS + 0.18)/flS, y1 = Math.min(h*(kS + 0.82)/flS, y0 + 0.6);
+        if (y1 > h - 0.28) continue;
+        var zA = z + 0.4 + (jS + 0.18)*(dS-0.8)/wnS, zB = z + 0.4 + (jS + 0.72)*(dS-0.8)/wnS;
+        var lit = (vS % 4) < 2;
+        q(xi, y0-0.06, zA-0.03, xi, y0-0.06, zB+0.03, xi, y1+0.06, zB+0.03, xi, y1+0.06, zA-0.03,
+          lit ? 'rgba(20,16,10,0.55)' : sh(cF,0.78));
+        q(xi, y0, zA, xi, y0, zB, xi, y1, zB, xi, y1, zA,
+          lit ? 'rgba(255,214,130,0.55)' : 'rgba(30,38,58,0.72)');
+      }
+    }
+    q(xi,h,z, xo,h,z, xo,h,zo, xi,h,zo, sh(mixc(cF, arch.roof, 0.45), 0.82));
     q(xo,0,z, xo,h,z, xi,h,z, xi,0,z, cF);
+    // v42.6.2: детальный фасад — окна рядами, козырёк, парапет, бак на крыше
+    if (h > 1.2){
+      var fxA = sx(lo, z), fxB = sx(hi, z), fBase = gy(z), fTop = gy(z) - h*uy(z), fH = fBase - fTop;
+      // v42.6.2: фасад проявляется плавно от размера — без скачка деталей
+      var fA = Math.min(1, Math.max(0, (fH - 6)/8)) * Math.min(1, Math.max(0, (fxB - fxA - 5)/6));
+      if (fA > 0.02){
+        var faF = ctx.globalAlpha;
+        ctx.globalAlpha = faF * fA;
+        var fw = fxB - fxA;
+        // v42.6.2: сетка окон из МИРОВЫХ размеров здания — колонны и этажи не пересчитываются кадр в кадр, окна не съезжают
+        var cols = Math.max(2, Math.min(7, Math.round(w*1.35) + 1));
+        var rows = Math.max(1, Math.min(9, Math.round(h*0.55) + 1));
+        var padX = fw*0.08, padY = fH*0.09;
+        var cwW = (fw - padX*2)/cols, chH = (fH - padY*1.7)/rows;
+        // v42.6.2: верх зоны первого этажа — витрина/вывеска/козырёк/балкон рисуются позже,
+        // окна в эту зону не заходят: наложение текстур исключено
+        var zTopD = 1.58;
+        if (h > 2.4 && sd(seed,14) < 0.4) zTopD = 1.84;
+        if (h > 2.2) zTopD = 1.94;
+        if (h > 2.6 && sd(seed,12) < 0.75) zTopD = 2.42;
+        for (var cW = 0; cW < cols; cW++) for (var rW = 0; rW < rows; rW++){
+          var vS = Math.imul(seed*7 + cW*17 + rW*31, 2654435761) >>> 0;
+          if (vS % 6 === 0) continue;
+          var wx = fxA + padX + cW*cwW + cwW*0.12, wy = fTop + fH*0.05 + padY + rW*chH + chH*0.1;
+          var ww = cwW*0.74, wh = chH*0.78;
+          if (h * (1 - (wy + wh - fTop)/fH) < zTopD) continue;
+          // v42.6.2: плавный fade вместо жёсткого порога — окно проявляется, а не мигает
+          var wA = Math.min(1, Math.max(0, (ww - 1.1)/1.7));
+          if (wA <= 0.03 || wh < 1.5) continue;
+          var faW = ctx.globalAlpha;
+          ctx.globalAlpha = faW * wA;
+          ctx.fillStyle = arch.cornice;
+          // v42.6.2: выход рамки масштабируется от зазора — рамки соседних окон не перекрываются
+          var fo = Math.min(0.9, cwW*0.065, chH*0.055);
+          ctx.fillRect(wx - fo, wy - fo, ww + fo*2, wh + fo*2);
+          ctx.fillStyle = (vS % 5 < 2) ? 'rgba(255,240,205,0.85)' : 'rgba(34,44,66,0.8)';
+          ctx.fillRect(wx, wy, ww, wh);
+          ctx.fillStyle = (vS % 5 < 2) ? 'rgba(255,255,255,0.4)' : 'rgba(120,150,200,0.22)';
+          ctx.fillRect(wx, wy, ww, wh*0.3);
+          ctx.globalAlpha = faW;
+        }
+        // v42.6.2: козырёк проявляется плавно, без скачка
+        if (seed % 3){
+          var aA = Math.min(1, Math.max(0, (fH - 26)/16));
+          if (aA > 0.02){
+            var faA = ctx.globalAlpha;
+            ctx.globalAlpha = faA * aA;
+            var aw = fw*0.3, ax = fxA + fw*0.5 - aw/2, ay = fBase - fH*0.15;
+            ctx.fillStyle = arch.awn[seed % 2];
+            ctx.fillRect(ax, ay, aw, Math.max(2, fH*0.022));
+            ctx.globalAlpha = faA;
+          }
+        }
+        // парапет на крыше
+        ctx.fillStyle = sh(mixc(cF, arch.cornice, 0.4), 0.92);
+        ctx.fillRect(fxA, fTop, fw, Math.max(2, fH*0.026));
+        // v42.6.2: бак проявляется плавно
+        if (seed % 2){
+          var aT = Math.min(1, Math.max(0, (fH - 62)/26));
+          if (aT > 0.02){
+            var faT = ctx.globalAlpha;
+            ctx.globalAlpha = faT * aT;
+            var tW = Math.max(4, fw*0.09);
+            ctx.fillStyle = sh('#8a6a4a', 0.92);
+            ctx.fillRect(fxA + fw*0.6, fTop - tW*1.6, tW, tW*1.6);
+            ctx.fillRect(fxA + fw*0.6 + tW*0.35, fTop - tW*2.1, tW*0.3, tW*0.6);
+            ctx.globalAlpha = faT;
+          }
+        }
+        ctx.globalAlpha = faF; // v42.6.2: альфа слоя восстановлена после fade фасада
+      }
+    }
     if (fn) fn(lo, hi, h, z, seed, xi, zo, side, cF);
+    // v42.6.2: общие детали — цоколь, парапет, угловой свет, антенна, кондиционеры, козырёк
+    // v42.6.2: архитектура — цоколь биома, светлый карниз под кровлей
+    frect(lo, 0, hi, 0.3, z, arch.plinth);
+    frect(lo, h-0.22, hi, h-0.04, z, sh(arch.cornice, 0.95));
+    frect(lo, h, hi, h+0.16, z, sh(arch.roof, 0.7));
+    frect(lo, 0, lo+0.09, h, z, sh(cF,1.08));
+    frect(lo + (hi-lo)*0.36, 1.15, lo + (hi-lo)*0.64, 1.28, z, sh(cF,0.5));
+    frect(lo+0.15, 0.55, hi-0.15, 1.55, z, 'rgba(255,214,130,0.55)'); // v42.6.2: витрина первого этажа
+    frect(lo+0.15, 0.55, hi-0.15, 0.68, z, 'rgba(0,0,0,0.45)');      // нижняя планка витрины
+    var rSi = sd(seed, 14);
+    if (rSi < 0.4 && h > 2.4){ // v42.6.2: вывеска — цветная полоса с рамкой
+      frect(lo+0.3, 1.6, hi-0.3, 1.82, z, mixc(arch.awn[seed % 2], '#ffffff', 0.35));
+      frect(lo+0.3, 1.6, lo+0.34, 1.82, z, '#0e0e12');
+      frect(hi-0.34, 1.6, hi-0.3, 1.82, z, '#0e0e12');
+    }
+    var rAw = sd(seed, 12);
+    if (h > 2.6 && rAw < 0.75){ // v42.6.2: козырёк ярче и шире (75% домов, балкон у 25%)
+      frect(lo+0.10, 1.88, hi-0.10, 2.26, z, mixc(arch.awn[rAw < 0.375 ? 0 : 1], '#ffffff', 0.25));
+      frect(lo+0.08, 2.26, hi-0.08, 2.38, z, '#0e0e12');
+    } else if (h > 2.2){
+      frect(lo+0.5, 1.62, hi-0.5, 1.74, z, '#20242e'); // балкон: полка
+      frect(lo+0.5, 1.74, hi-0.5, 1.90, z, 'rgba(220,225,235,0.55)'); // перила
+    }
+    var r9 = sd(seed, 9), rA = sd(seed, 10);
+    if (r9 < 0.55){
+      var ax = lo + (hi-lo)*(0.25 + rA*0.5);
+      frect(ax, h+0.16, ax+0.09, h+0.86+rA*0.8, z, '#1c1c22');
+      if (r9 < 0.2) frect(ax-0.05, h+0.86+rA*0.8, ax+0.14, h+0.96+rA*0.8, z, bi===1 ? 'rgba(255,80,120,.9)' : 'rgba(255,80,80,.8)');
+    }
+    if (rA >= 0.55){
+      frect(lo+0.4, h+0.16, lo+0.9, h+0.42, z, '#565a62');
+      frect(hi-0.9, h+0.16, hi-0.4, h+0.36, z, '#4a4e56');
+    }
   }
   function wins(lo, hi, h, z, seed, litCol, offCol, gapY){
     gapY = gapY || 1.3;
     var cols = Math.max(2, Math.round((hi-lo)/0.95));
     var rows = Math.max(1, Math.floor((h-1.1)/gapY));
-    var rr, cc;
+    var rr, cc, pw = (hi-lo)*uy(z)/cols; if (pw < 3.5) return; // вдали окна невидимы — экономия кадра
     for (rr = 0; rr < rows; rr++){
       for (cc = 0; cc < cols; cc++){
         var v = Math.imul(seed + rr*31 + cc*7, 2654435761) >>> 0;
-        if ((v % 10) >= 6) continue;
+        if ((v % 10) >= 7) continue; // v42.6.2: больше окон — 70% вместо 40%
         var w0 = lo + 0.3 + cc*((hi-lo-0.6)/cols), w1 = Math.min(w0 + 0.55, hi-0.3);
         var y0 = 0.85 + rr*gapY, y1 = Math.min(y0 + 0.75, h-0.35);
         if (w1 <= w0 || y1 <= y0) continue;
-        frect(w0, y0, w1, y1, z, (v % 10) < 2 ? litCol : offCol);
+        var lit = (v % 10) < 3;
+        if (pw > 5){ // рама тёмным контуром и подоконник — только на крупном
+          frect(w0-0.06, y0-0.08, w1+0.06, y1+0.10, z, '#0a0a0c');
+          frect(w0, y1, w1, y1+0.10, z, '#3a3a40');
+        }
+        frect(w0, y0, w1, y1, z, lit ? litCol : offCol);
+        if (lit && pw > 8) frect(w0-0.08, y0-0.10, w1+0.08, y1+0.12, z, 'rgba(255,214,130,0.10)');
+        if (pw > 10 && ((v >>> 8) % 10) < 4) frect((w0+w1)/2-0.02, y0, (w0+w1)/2+0.02, y1, z, '#0a0a0c');
       }
     }
   }
   // ── биом 0: руины ──
   function b0house(side, z, w, d, h, seed){
-    var c = ['#9a9284','#8f8677','#a29a8b'][Math.floor(sd(seed,4)*3)];
+    var c = ['#c97a52','#c9a452','#7aa2b8'][Math.floor(sd(seed,4)*3)];
     box(side, z, w, d, h, c, seed, function(lo,hi,hh,zz,ss){
       frect(lo, hh, hi, hh+0.28, zz, sh(c,0.85));
+      // v42.6.2: цветная полоса-акцент под крышей — разнообразие фасадов
+      frect(lo, hh+0.3, hi, hh+0.62, zz, ['#e0313f','#ffd23e','#3ec9c0','#8a5ad4'][Math.floor(sd(seed,6)*4)]);
       frect(lo + (hi-lo)*0.42, 0, lo + (hi-lo)*0.58, 1.15, zz, '#241f18');
       wins(lo+0.25, hi-0.25, hh-0.3, zz, ss, 'rgba(255,196,90,.5)', '#26221a', 1.5);
     });
   }
   function b0tower(side, z, w, d, h, seed){
-    var c = ['#8d8578','#7b7466','#948b7c'][Math.floor(sd(seed,3)*3)];
+    var c = ['#b8804e','#8a94aa','#c99a52'][Math.floor(sd(seed,3)*3)];
     box(side, z, w, d, h, c, seed, function(lo,hi,hh,zz,ss){
       var n = 4, j;
       for (j = 0; j < n; j++){
@@ -4718,7 +5306,7 @@ function drawRoadDecor(){
     });
   }
   function b0ruin(side, z, w, d, h, seed){
-    var c = '#837c6e';
+    var c = '#b8946e';
     box(side, z, w, d, h, c, seed, function(lo,hi,hh,zz,ss){
       frect(lo, hh*0.72, hi, hh, zz, sh(c,0.7));
       wins(lo+0.2, hi-0.2, hh*0.65, zz, ss, 'rgba(255,210,62,.4)', '#191712', 1.4);
@@ -4753,7 +5341,7 @@ function drawRoadDecor(){
   }
   // ── биом 2: пустыня ──
   function d2adobe(side, z, w, d, h, seed){
-    var c = ['#c98f5a','#b97e4a','#d9a06b'][Math.floor(sd(seed,5)*3)];
+    var c = ['#c98f5a','#b97e4a','#d9a06b','#c26a3f','#e2cfa8','#9a6a3f'][Math.floor(sd(seed,5)*6)];
     box(side, z, w, d, h, c, seed, function(lo,hi,hh,zz){
       frect(lo, hh, hi, hh+0.3, zz, sh(c,0.8));
       frect(lo + (hi-lo)*0.4, 0, lo + (hi-lo)*0.6, 1.2, zz, '#4a3018');
@@ -4761,7 +5349,7 @@ function drawRoadDecor(){
     });
   }
   function d2dome(side, z, w, d, h, seed){
-    box(side, z, w, d, h, '#c98f5a', seed, function(lo,hi,hh,zz){
+    box(side, z, w, d, h, ['#c98f5a','#c26a3f','#e2cfa8'][Math.floor(sd(seed,5)*3)], seed, function(lo,hi,hh,zz){
       var cx = sx((lo+hi)/2, zz), r = (hi-lo)*0.32*uy(zz);
       ctx.fillStyle = '#a86f3f'; ctx.beginPath();
       ctx.arc(cx, gy(zz)-hh*uy(zz), r, Math.PI, 0); ctx.fill();
@@ -4916,61 +5504,178 @@ function drawRoadDecor(){
     ctx.fillStyle = 'rgba(255,210,62,.14)';
     ctx.beginPath(); ctx.arc(sx(x,z), gy0 - 2.2*pr, Math.max(4, 0.55*pr), 0, 6.284); ctx.fill();
   }
-  function plantSlot(i, side){
-    var z = i*STEP + (side > 0 ? STEP*0.75 : STEP*0.25);
-    var p = z - S.dist;
-    if (p > S.tunA - 3 && p < S.tunB + 3) return;
-    if (p < -0.9) return;
+  // v42.6.2: пальма — изогнутый ствол, кольца, крона из листьев, кокосы, тень
+  function palmAt(x, z, seed){
+    var u = uy(z), px = sx(x, z);
+    if (px < -60 || px > W + 60 || u < 4) return;
+    var hgt = 2.6 + (seed % 5)*0.35, lean = ((seed % 3) - 1)*0.16;
+    var sway = Math.sin(S.time*1.7 + seed)*0.035;
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    ctx.beginPath(); ctx.ellipse(px, gy(z), 0.3*u, 0.1*u, 0, 0, 6.2832); ctx.fill();
+    // v42.6.2: ствол — 3D-лента по кривой с кольцами толщины, качание — поворот вокруг основания
+    var segs = 5, P = [], t, k, l;
+    for (k = 0; k <= segs; k++){
+      t = k/segs;
+      P.push([x + 2*t*(1 - t)*lean*0.7 + t*t*(lean + sway), hgt*t]);
+    }
+    for (k = 0; k < segs; k++){
+      var w1 = 0.05 + 0.05*(1 - k/segs), w2 = 0.05 + 0.05*(1 - (k + 1)/segs);
+      q(P[k][0] - w1, P[k][1], z, P[k + 1][0] - w2, P[k + 1][1], z, P[k + 1][0] + w2, P[k + 1][1], z, P[k][0] + w1, P[k][1], z, '#8a6a4a');
+      if (k > 0) q(P[k][0] - w1, P[k][1] - 0.025, z, P[k][0] + w1, P[k][1] - 0.025, z, P[k][0] + w1, P[k][1] + 0.025, z, P[k][0] - w1, P[k][1] + 0.025, z, 'rgba(0,0,0,0.22)');
+    }
+    // крона: 6 листьев-лент с провисом в мировых точках
+    var tx = P[segs][0], ty = P[segs][1];
+    var g1 = '#3a8a3a', g2 = '#2f6e2e';
+    for (l = 0; l < 6; l++){
+      var ang = l*1.047 + (seed % 7)*0.15;
+      var dxw = Math.cos(ang)*0.55, dyw = 0.3025*Math.sin(ang) - 0.0165;
+      var m1x = tx + dxw*0.5, m1y = ty + dyw*0.5 + 0.12, e1x = tx + dxw, e1y = ty + dyw;
+      var lw0 = 0.05;
+      q(tx - lw0, ty, z, m1x - lw0*0.6, m1y, z, m1x + lw0*0.6, m1y, z, tx + lw0, ty, z, l % 2 ? g1 : g2);
+      q(m1x - lw0*0.6, m1y, z, e1x - lw0*0.25, e1y, z, e1x + lw0*0.25, e1y, z, m1x + lw0*0.6, m1y, z, l % 2 ? g2 : g1);
+    }
+    // кокосы в мировых точках
+    ctx.fillStyle = '#5a412c';
+    ctx.beginPath(); ctx.arc(sx(tx - 0.05, z), gy(z) - (ty + 0.08)*u, Math.max(1.2, u*0.045), 0, 6.2832);
+    ctx.arc(sx(tx + 0.07, z), gy(z) - (ty + 0.11)*u, Math.max(1.2, u*0.045), 0, 6.2832); ctx.fill();
+  }
+  // v42.6.2: кадка-плантер, заборчик и уличный знак — плотная улица Subway-стиля
+  function bx3(x0, x1, z0, z1, h, y0, cF){
+    if (y0 === undefined) y0 = 0;
+    var xiF = (x0 + x1)/2 > S.camX ? Math.min(x0, x1) : Math.max(x0, x1);
+    q(x0, y0, z0, x1, y0, z0, x1, h, z0, x0, h, z0, cF);
+    q(xiF, y0, z0, xiF, h, z0, xiF, h, z1, xiF, y0, z1, sh(cF, 0.72));
+    q(x0, h, z0, x1, h, z0, x1, h, z1, x0, h, z1, sh(cF, 0.85));
+  }
+  // v42.6.2: кадка — честный 3D-бокс через q() + крона из сфер в мировых точках
+  function planterAt(x, z, seed){
+    var u = uy(z);
+    if (sx(x, z) < -30 || sx(x, z) > W + 30 || u < 4) return;
+    var s0 = 0.8 + (seed % 3)*0.12, pw = 0.17*s0;
+    ctx.fillStyle = 'rgba(0,0,0,0.2)';
+    ctx.beginPath(); ctx.ellipse(sx(x, z), gy(z), 0.26*u, 0.09*u, 0, 0, 6.2832); ctx.fill();
+    bx3(x - pw, x + pw, z - pw, z + pw, 0.34, 0, '#b8552e');
+    q(x - pw + 0.03, 0.34, z - pw + 0.03, x + pw - 0.03, 0.34, z - pw + 0.03, x + pw - 0.03, 0.34, z + pw - 0.03, x - pw + 0.03, 0.34, z + pw - 0.03, '#4a2c18');
+    var cx0 = sx(x, z), cy0 = gy(z) - 0.52*u, r0 = 0.19*u*s0;
+    ctx.fillStyle = seed % 2 ? '#3f9646' : '#4fae3e';
+    ctx.beginPath(); ctx.arc(cx0, cy0, r0, 0, 6.2832); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx0 - r0*0.8, cy0 + r0*0.35, r0*0.62, 0, 6.2832); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx0 + r0*0.8, cy0 + r0*0.35, r0*0.62, 0, 6.2832); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.18)';
+    ctx.beginPath(); ctx.arc(cx0 - r0*0.3, cy0 - r0*0.35, r0*0.4, 0, 6.2832); ctx.fill();
+  }
+  function fenceAt(x, z){
+    var u = uy(z);
+    if (sx(x, z) < -30 || sx(x, z) > W + 30 || u < 4) return;
+    // v42.6.2: забор — столбы-боксы и перекладины вдоль трассы с честной глубиной
+    bx3(x - 0.035, x + 0.035, z - 0.28, z - 0.2, 0.46, 0, '#f0f0ee');
+    bx3(x - 0.035, x + 0.035, z + 0.2, z + 0.28, 0.46, 0, '#f0f0ee');
+    bx3(x - 0.04, x + 0.04, z - 0.28, z + 0.28, 0.34, 0.28, '#e8e8e4');
+    bx3(x - 0.04, x + 0.04, z - 0.28, z + 0.28, 0.18, 0.12, '#e8e8e4');
+  }
+  function signAt(x, z, seed){
+    var u = uy(z);
+    if (sx(x, z) < -30 || sx(x, z) > W + 30 || u < 4) return;
+    ctx.fillStyle = 'rgba(0,0,0,0.18)';
+    ctx.beginPath(); ctx.ellipse(sx(x, z), gy(z), 0.1*u, 0.04*u, 0, 0, 6.2832); ctx.fill();
+    // v42.6.2: столб-бокс + щит с боковой гранью, полосы — плоский слой поверх
+    bx3(x - 0.035, x + 0.035, z - 0.035, z + 0.035, 0.95, 0, '#9aa2ae');
+    var col = ['#e0313f', '#2ea3dc', '#ffd23e'][seed % 3];
+    var xiS = x > S.camX ? x - 0.035 : x + 0.035;
+    q(xiS, 0.95, z - 0.035, xiS, 1.29, z - 0.035, xiS, 1.29, z + 0.035, xiS, 0.95, z + 0.035, sh(col, 0.72));
+    q(x - 0.17, 0.95, z - 0.035, x + 0.17, 0.95, z - 0.035, x + 0.17, 1.29, z - 0.035, x - 0.17, 1.29, z - 0.035, col);
+    q(x - 0.12, 1.24, z - 0.038, x + 0.12, 1.24, z - 0.038, x + 0.12, 1.28, z - 0.038, x - 0.12, 1.28, z - 0.038, 'rgba(255,255,255,0.85)');
+    q(x - 0.12, 0.98, z - 0.038, x + 0.12, 0.98, z - 0.038, x + 0.12, 1.02, z - 0.038, x - 0.12, 1.02, z - 0.038, 'rgba(255,255,255,0.85)');
+  }
+  function plantSlot(i, side, z){
+    var tpN = S.tunA - S.dist, tpF = S.tunB - S.dist;
+    if (z > tpN - 12 && z < tpF + 3) return;
+    if (z < -0.9) return;
     var seed = (Math.imul(i, 2654435761) ^ Math.imul(side, 40503)) >>> 0;
     var pick = seed % 10;
     var x1 = side*(ROADW + 0.5), x2 = side*(ROADW + 0.8);
     if (bi === 2){
-      if (pick < 5) cactusAt(x1, z, seed);
+      if (pick < 3) palmAt(x1, z, seed);
+      else if (pick < 6) cactusAt(x1, z, seed);
       else if (pick < 8){ tuft(x1, z, seed, '#a08a4e'); tuft(x2, z+1.5, seed+1, '#8f7a42'); }
       else bushAt(x1, z, seed, '#7a7a3a');
     } else if (bi === 3){
-      if (pick < 4) fernAt(x1, z, seed);
-      else if (pick < 8) bushAt(x1, z, seed, '#2f7a3d');
+      if (pick < 5) palmAt(x1, z, seed);
+      else if (pick < 7) fernAt(x1, z, seed);
+      else if (pick < 9) bushAt(x1, z, seed, '#2f7a3d');
       else flowerbed(x1, z, seed);
     } else if (bi === 1){
       if (pick < 4) flowerbed(x1, z, seed);
-      else if (pick < 7) bushAt(x1, z, seed, '#2e5c46');
+      else if (pick < 6) palmAt(x1, z, seed);
+      else if (pick < 8) bushAt(x1, z, seed, '#2e5c46');
       else lampAt(x1, z);
     } else {
       if (pick < 4) flowerbed(x1, z, seed);
-      else if (pick < 8) bushAt(x1, z, seed, bi === 0 ? '#556b3a' : '#3d4f52');
+      else if (pick < 6) palmAt(x1, z, seed);
+      else if (pick < 9) bushAt(x1, z, seed, bi === 0 ? '#556b3a' : '#3d4f52');
       else tuft(x1, z, seed, '#6b7a4a');
     }
+    // v42.6.2: уличный слой Subway — кадки, заборчики и знаки между растениями
+    var pick2 = seed % 17;
+    if (pick2 < 5) planterAt(x2, z + 2.2, seed + 11);
+    else if (pick2 < 9) fenceAt(side*(ROADW + 1.35), z + 1.1);
+    else if (pick2 < 12) signAt(side*(ROADW + 1.5), z + 3.4, seed + 5);
   }
   // ── выбор здания слота ──
   function buildSlot(i, side, z){
-    var p = z - S.dist;
-    if (p > S.tunA - 3 && p < S.tunB + 3) return;
+    var tpN = S.tunA - S.dist, tpF = S.tunB - S.dist;
+    if (z > tpN - 12 && z < tpF + 3) return;
+    // v42.6.2: корпус живёт, пока его дальний край не уйдёт за спину перса
+    if (z < -6.6) return;
     var seed = i*4 + (side > 0 ? 1 : 0) + 7;
+    var mz = 0.8 + 0.2*sd(seed, 9); // v42.6.2: множитель высоты закреплён по сиду — здание не меняет высоту при приближении
     var r1 = sd(seed, 1), r2 = sd(seed, 2), r3 = sd(seed, 3);
     var type = Math.floor(i/2) % 3;
-    var w = 2.6 + r1*2.2, d = 3.2 + r2*2.4;
+    // v42.6.2: плавный силуэт — высоты идут волной (0,8–1,2) с разной фазой по сторонам
+    var wv = 1 + 0.55*Math.sin(i*2.3 + (side > 0 ? 0 : 2.1)); // v42.6.2: ступенчатый силуэт
+    var w = 4.4 + r1*1.6, d = 5.6 + r2*0.3; // v42.6.2: глубина ≥ шага слота 5,5 — вплотную, без щелей
     if (bi === 0){
-      if (type === 0) b0house(side, z, w, 2.6 + r1*3.6, 2.2 + r2*1.8, seed);
-      else if (type === 1) b0tower(side, z, 1.8 + r2*1.2, 2.4 + r1*1.6, 4.5 + r3*3, seed);
-      else b0ruin(side, z, w, d, 1.8 + r3*1.6, seed);
+      if (type === 0) b0house(side, z, w, d, wv*mz*(4.0 + r2*3.2), seed);
+      else if (type === 1) b0tower(side, z, 1.8 + r2*1.2, d, wv*mz*(8.1 + r3*5.4), seed);
+      else b0ruin(side, z, w, d, wv*mz*(3.2 + r3*2.9), seed);
     } else if (bi === 1){
-      if (type === 0) n1sky(side, z, w, d, 5.5 + r3*6.5, seed);
-      else if (type === 1) n1office(side, z, w*0.8, d*0.8, 4.5 + r2*6, seed);
-      else n1block(side, z, w*1.1, d, 3.5 + r1*4, seed);
+      if (type === 0) n1sky(side, z, w, d, wv*mz*(7.9 + r3*9.4), seed);
+      else if (type === 1) n1office(side, z, w*0.8, d, wv*mz*(6.8 + r2*8.6), seed);
+      else n1block(side, z, w*1.1, d, wv*mz*(6.3 + r1*7.2), seed);
     } else if (bi === 2){
-      if (type === 0) d2adobe(side, z, w, d, 2.2 + r1*1.6, seed);
-      else if (type === 1) d2dome(side, z, w, d, 2.4 + r3*1.4, seed);
-      else d2pyr(side, z, 3.4 + r2*2.4, d*0.9, 3.2 + r3*2.8, seed);
+      if (type === 0) d2adobe(side, z, w, d, wv*mz*(4.0 + r1*2.9), seed);
+      else if (type === 1) d2dome(side, z, w, d, wv*mz*(4.3 + r3*2.5), seed);
+      else d2pyr(side, z, 3.4 + r2*2.4, d, wv*mz*(5.8 + r3*5.0), seed);
     } else if (bi === 3){
-      if (type === 0) j3hut(side, z, w, d, 2.2 + r1*1.2, seed);
-      else if (type === 1) j3tree(side, z, w, d*0.7, 4.5 + r3*3.5, seed);
-      else j3temple(side, z, w*1.1, d, 2.6 + r2*2, seed);
+      if (type === 0) j3hut(side, z, w, d, wv*mz*(4.0 + r1*2.2), seed);
+      else if (type === 1) j3tree(side, z, w, d, wv*mz*(8.1 + r3*6.3), seed);
+      else j3temple(side, z, w*1.1, d, wv*mz*(4.7 + r2*3.6), seed);
     } else {
-      if (type === 0) r4obelisk(side, z, 1.2 + r2*1.1, 1.4 + r1*1.2, 4.5 + r3*4, seed);
-      else if (type === 1) r4cols(side, z, w*0.9, 2.6 + r2*2.4, 3.2 + r1*2.2, seed);
-      else r4temple(side, z, w, d, 2.8 + r3*2.2, seed);
+      if (type === 0) r4obelisk(side, z, 1.2 + r2*1.1, d, wv*mz*(6.1 + r3*5.4), seed);
+      else if (type === 1) r4cols(side, z, w*0.9, d, wv*mz*(5.0 + r1*3.6), seed);
+      else r4temple(side, z, w, d, wv*mz*(5.0 + r3*4.0), seed);
     }
+  }
+  // v42.6.2: арка над дорогой — опоры-боксы за трассой + пролёт поперёк (верхний ярус)
+  function archAt(ai, apz){
+    var tpN = S.tunA - S.dist, tpF = S.tunB - S.dist;
+    if (apz > tpN - 20 && apz < tpF + 6) return; // в туннеле арки нет
+    var z = apz + STEP * 0.5;
+    if (z < 1.5) return;
+    // плавный выход из-под арки: от z=1.5 до 5 проявляется по альфе
+    var al = z > 5 ? 1 : Math.max(0, (z - 1.5) / 3.5);
+    if (al <= 0) return;
+    var AC = ['#d95436', '#2f9e8f', '#e0a03a', '#8a5ad4', '#3a8ac0'][((bi % 5) + 5) % 5];
+    var g0 = ctx.globalAlpha;
+    ctx.globalAlpha = g0 * al;
+    var xa = -(ROADW * 0.5 + 1.9), xb = -xa;
+    bx3(xa - 0.28, xa + 0.28, z - 0.28, z + 0.28, 5.05, 0, AC);
+    bx3(xb - 0.28, xb + 0.28, z - 0.28, z + 0.28, 5.05, 0, AC);
+    // пролёт поперёк дороги
+    q(xa, 4.35, z, xb, 4.35, z, xb, 5.05, z, xa, 5.05, z, AC);
+    // тёмный пояс под пролётом
+    q(xa, 4.24, z + 0.02, xb, 4.24, z + 0.02, xb, 4.35, z + 0.02, xa, 4.35, z + 0.02, sh(AC, 0.6));
+    ctx.globalAlpha = g0;
   }
   for (i = i1; i >= i0; i--){
     var pz = i*STEP - S.dist;
@@ -4978,14 +5683,15 @@ function drawRoadDecor(){
     if (fa > 0){
       ctx.globalAlpha = fa;
       buildSlot(i, 1, pz + STEP*0.5);
-      plantSlot(i, 1);
+      plantSlot(i, 1, pz + STEP*0.75);
       buildSlot(i, -1, pz);
-      plantSlot(i, -1);
+      plantSlot(i, -1, pz + STEP*0.25);
+      if ((i & 7) === 0) archAt(i, pz); // v42.6.2: арка над дорогой
     }
     ctx.globalAlpha = 1;
   }
 }
-// v41.21.32: декор по бокам туннеля — тематика биома, к которому ведёт туннель.
+// v42.6.2: декор по бокам туннеля — тематика биома, к которому ведёт туннель.
 // Детерминированный псевдослучай от мирового индекса: картинка стабильна от кадра к кадру.
 var TDECOR = [ // [основной, тёмный, светлый, акцент]
   ['#8a6a4a', '#5a412c', '#c9a878', '#3c2c1e'], // земля/руины — дерево
@@ -5034,7 +5740,7 @@ function drawTunDecor(zN, zF, RW2){
       ctx.fillStyle = C[2];
       ctx.beginPath(); ctx.ellipse(px - jw * 0.18, jy + jh * 0.45, jw * 0.16, jh * 0.1, -0.5, 0, 6.2832); ctx.fill();
     } else if (bi === 3){ // лиана, свисающая с потолка, с листьями
-      var ln = sc * (1.2 + r * 0.9), cy2 = y0 - sc * 5.2;
+      var ln = sc * (1.2 + r * 0.9), cy2 = y0 - sc * tunH();
       ctx.strokeStyle = C[1]; ctx.lineWidth = Math.max(1.5, sc * 0.08);
       ctx.beginPath(); ctx.moveTo(px, cy2);
       ctx.quadraticCurveTo(px + sc * 0.25 * (r - 0.5) * 2, cy2 + ln * 0.6, px, cy2 + ln);
@@ -5059,28 +5765,21 @@ function drawTunDecor(zN, zF, RW2){
   }
 }
 
-// v41.21.32: тёплый свет лампочки — именно он освещает туннель
+// v42.6.2: тёплый свет лампочки — именно он освещает туннель
 function drawTunLamp(){
   if (!S.pal.tunnel) return;
   var nb = Math.round(S.dist / BLEN) * BLEN;
   var zc = nb - S.dist;
   if (zc < -0.8 || zc > 60) return;
   var xc0 = sx(0, zc);
-  var yBulb = gy(zc) - uy(zc) * (5.2 - 1.05);
+  var yBulb = gy(zc) - uy(zc) * (tunH() - 1.05);
   if (yBulb < -60) return;
   var R = Math.min(W, H) * 0.42;
-  var g1 = ctx.createRadialGradient(xc0, yBulb, 0, xc0, yBulb, R);
-  g1.addColorStop(0, 'rgba(255,222,140,0.20)');
-  g1.addColorStop(0.5, 'rgba(255,205,110,0.07)');
-  g1.addColorStop(1, 'rgba(255,205,110,0)');
-  ctx.fillStyle = g1;
+  ctx.fillStyle = 'rgba(255,222,140,0.09)';
   ctx.beginPath(); ctx.arc(xc0, yBulb, R, 0, 6.2832); ctx.fill();
   var R2 = Math.max(30, uy(zc) * 2.4);
-  var g2 = ctx.createRadialGradient(xc0, yBulb, 0, xc0, yBulb, R2);
-  g2.addColorStop(0, 'rgba(255,240,180,0.5)');
-  g2.addColorStop(1, 'rgba(255,220,130,0)');
-  ctx.fillStyle = g2;
-  ctx.beginPath(); ctx.arc(xc0, yBulb, R2, 0, 6.2832); ctx.fill();
+  ctx.fillStyle = 'rgba(255,235,160,0.22)';
+  ctx.beginPath(); ctx.arc(xc0, yBulb, R2 * 0.7, 0, 6.2832); ctx.fill();
 }
 
 // товарный вагон: на его крышу можно заскочить рывком и бегать по вагонам
@@ -5104,16 +5803,17 @@ function drawRideTrain(o){
   function sp(z, y){ return [sx(lx + side * half, z), gy(z) - y * uy(z)]; }
 
   // дальний торец
-  quad(xLf, yFt, xRf, yFt, xRf, yF, xLf, yF, '#171310');
+  function tn(c, f){
+    var r = parseInt(c.slice(1,3),16), g = parseInt(c.slice(3,5),16), b = parseInt(c.slice(5,7),16);
+    return 'rgb(' + Math.min(255, Math.round(r*f)) + ',' + Math.min(255, Math.round(g*f)) + ',' + Math.min(255, Math.round(b*f)) + ')';
+  }
+  quad(xLf, yFt, xRf, yFt, xRf, yF, xLf, yF, tn('#9aa0a8', 0.4)); // v42.6.2: товарняк серый по референсу SS
 
   var side = (lx < S.camX) ? 1 : -1;
   var xsN = sx(lx + side * half, zN), xsF = sx(lx + side * half, zF);
   var nearSide = Math.abs(S.laneX - o.lane) < 1.05 && zN < 14;
-  var bodyGrad = ctx.createLinearGradient(0, yNt, 0, yN);
-  bodyGrad.addColorStop(0, nearSide ? '#6a5434' : '#4a3a26');
-  bodyGrad.addColorStop(0.6, nearSide ? '#463824' : '#332a1b');
-  bodyGrad.addColorStop(1, '#1c1710');
-  quad(xsN, yNt, xsF, yFt, xsF, yF, xsN, yN, bodyGrad);
+  // v42.6.2: бирюзовый корпус товарняка — плоская заливка (этап 6)
+  quad(xsN, yNt, xsF, yFt, xsF, yF, xsN, yN, nearSide ? '#9aa0a8' : tn('#9aa0a8', 0.6));
 
   var sideLen = Math.abs(xsN - xsF);
   if (sideLen > 14){
@@ -5161,9 +5861,8 @@ function drawRideTrain(o){
   function rh(z){ return ROOF_H * Math.max(0, Math.min(1, (z - (o.z - RAMP_L)) / RAMP_L)); }
   if (!o.noRamp && tipZ < o.z - 0.05 && o.z > -2.9){
     var yT = gy(tipZ);
-    var rg = ctx.createLinearGradient(0, yNt, 0, yT);
-    rg.addColorStop(0, '#3f3726'); rg.addColorStop(1, '#1a150e');
-    quad(xLt, yT, xRt, yT, xRn, yNt, xLn, yNt, rg);
+    // v42.6.2: рампа — плоская заливка, жёлтая полоса читается
+    quad(xLt, yT, xRt, yT, xRn, yNt, xLn, yNt, '#3a3322');
     if (Math.abs(xRt - xLt) > 10){
       ctx.strokeStyle = 'rgba(255,225,150,0.4)';
       ctx.lineWidth = Math.max(1, hpx * 0.02);
@@ -5181,9 +5880,8 @@ function drawRideTrain(o){
     }
   }
   // передний торец (к нему можно запрыгнуть)
-  var fg = ctx.createLinearGradient(0, yNt, 0, yN);
-  fg.addColorStop(0, '#5a4a30'); fg.addColorStop(1, '#241d12');
-  ctx.fillStyle = fg;
+  // v42.6.2: передний торец — бирюза, без градиента
+  ctx.fillStyle = nearSide ? '#4fd0c2' : '#2e9a90';
   ctx.fillRect(xLn, yNt, xRn - xLn, hpx);
   var ww = xRn - xLn;
   ctx.fillStyle = 'rgba(20,15,8,0.8)';
@@ -5226,11 +5924,14 @@ function drawOncoming(o){
   var side = (lx < S.camX) ? 1 : -1;
   var xsN = sx(lx + side * half, zN), xsF = sx(lx + side * half, zF);
   var nearSide = Math.abs(S.laneX - o.lane) < 1.05 && zN < 14;
-  var bodyGrad = ctx.createLinearGradient(0, yNt, 0, yN);
-  bodyGrad.addColorStop(0, nearSide ? '#2c4a5c' : '#1c3140');
-  bodyGrad.addColorStop(0.6, nearSide ? '#1c3140' : '#142430');
-  bodyGrad.addColorStop(1, '#0c1418');
-  quad(xsN, yNt, xsF, yFt, xsF, yF, xsN, yN, bodyGrad);
+  // v42.6.2: своя палитра встречного (терракота/синий/горчица), цвет закреплён при спавне
+  function oncTn(c, f){
+    var r = parseInt(c.slice(1,3),16), g = parseInt(c.slice(3,5),16), b = parseInt(c.slice(5,7),16);
+    return 'rgb(' + Math.min(255, Math.round(r*f)) + ',' + Math.min(255, Math.round(g*f)) + ',' + Math.min(255, Math.round(b*f)) + ')';
+  }
+  var ONCP = ['#e07a4a', '#4a7de0', '#d9b03a'];
+  var OC = ONCP[(o.ci || 0) % 3];
+  quad(xsN, yNt, xsF, yFt, xsF, yF, xsN, yN, nearSide ? OC : oncTn(OC, 0.6));
   var sideLen = Math.abs(xsN - xsF);
   if (sideLen > 14){
     // белая полоса и смазанные от скорости борта
@@ -5245,9 +5946,8 @@ function drawOncoming(o){
   }
   quad(xLn, yNt, xRn, yNt, xRf, yFt, xLf, yFt, '#1a2530');
   // передняя морда: яркая кабина
-  var fg = ctx.createLinearGradient(0, yNt, 0, yN);
-  fg.addColorStop(0, '#cfe0ea'); fg.addColorStop(1, '#243540');
-  ctx.fillStyle = fg;
+  // v42.6.2: морда — светлый тон корпуса, без градиента
+  ctx.fillStyle = oncTn(OC, 1.15);
   ctx.fillRect(xLn, yNt, xRn - xLn, hpx);
   var ww = xRn - xLn;
   ctx.fillStyle = '#e8f4ff';
@@ -5257,12 +5957,11 @@ function drawOncoming(o){
     var hxp = li === 0 ? xLn + ww * 0.22 : xRn - ww * 0.22;
     var hyp = yN - hpx * 0.26;
     var hr = Math.max(6, ww * 0.16);
-    var g2 = ctx.createRadialGradient(hxp, hyp, 0, hxp, hyp, hr * 2.6);
-    g2.addColorStop(0, 'rgba(255,250,220,0.95)');
-    g2.addColorStop(0.3, 'rgba(255,240,180,0.5)');
-    g2.addColorStop(1, 'rgba(255,240,180,0)');
-    ctx.fillStyle = g2;
+    // v42.6.2: фары — плоские круги вместо радиального градиента
+    ctx.fillStyle = 'rgba(255,240,180,0.3)';
     ctx.beginPath(); ctx.arc(hxp, hyp, hr * 2.6, 0, 6.2832); ctx.fill();
+    ctx.fillStyle = '#fff8dc';
+    ctx.beginPath(); ctx.arc(hxp, hyp, hr, 0, 6.2832); ctx.fill();
   }
   // мигающий треугольник-предупреждение над мордой
   if (Math.floor(S.time * 5) % 2 === 0 && o.z > 2){
@@ -5313,6 +6012,13 @@ function drawSpeedFX(){
 
 function drawTrain(o){
   var half = 1.05, hgt = 2.7;
+  // v42.6.2: candy-палитра поезда, цвет закреплён при спавне (o.ci)
+  var PAL = ['#ffd23e', '#e0313f', '#3ec9c0', '#9aa0a8', '#4a7de0']; // v42.6.2: серый и синий по референсу SS
+  function tn(c, f){
+    var r = parseInt(c.slice(1,3),16), g = parseInt(c.slice(3,5),16), b = parseInt(c.slice(5,7),16);
+    return 'rgb(' + Math.min(255, Math.round(r*f)) + ',' + Math.min(255, Math.round(g*f)) + ',' + Math.min(255, Math.round(b*f)) + ')';
+  }
+  var C = PAL[(o.ci || 0) % 5], CS = tn(C, 0.62), CR = tn(C, 1.12), CB = tn(C, 0.55);
   var lx = o.lane * LANEW;
   var zN = Math.max(o.z, -3), zF = o.z + o.len;
   if (zF < -2) return;
@@ -5329,81 +6035,81 @@ function drawTrain(o){
     ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.lineTo(x3, y3); ctx.lineTo(x4, y4);
     ctx.closePath(); ctx.fill();
   }
-  // точка на боковой грани поширинно-высотно
+  // точка на боковой грани
   function sp(z, y){ return [sx(lx + side * half, z), gy(z) - y * uy(z)]; }
 
   // задняя стенка (дальний торец)
-  quad(xLf, yFt, xRf, yFt, xRf, yF, xLf, yF, '#14151d');
+  quad(xLf, yFt, xRf, yFt, xRf, yF, xLf, yF, tn(C, 0.4));
 
-  // видимая боковая грань (та, что смотрит на камеру)
+  // видимая боковая грань — плоская заливка (этап 6: без градиентов)
   var side = (lx < S.camX) ? 1 : -1;
   var xsN = sx(lx + side * half, zN), xsF = sx(lx + side * half, zF);
   var nearSide = Math.abs(S.laneX - o.lane) < 1.05 && zN < 14;
-  var bandCol = nearSide ? '#e0313f' : '#a01a26';
-  var bodyGrad = ctx.createLinearGradient(0, yNt, 0, yN);
-  bodyGrad.addColorStop(0, nearSide ? '#4a4d62' : '#2e3040');
-  bodyGrad.addColorStop(0.6, nearSide ? '#2e3040' : '#22232e');
-  bodyGrad.addColorStop(1, '#171820');
-  quad(xsN, yNt, xsF, yFt, xsF, yF, xsN, yN, bodyGrad);
+  quad(xsN, yNt, xsF, yFt, xsF, yF, xsN, yN, nearSide ? C : CS);
 
   var sideLen = Math.abs(xsN - xsF);
   if (sideLen > 14){
-    // красная полоса вдоль борта
-    var p1 = sp(zN, 1.75), p2 = sp(zF, 1.75), p3 = sp(zF, 1.45), p4 = sp(zN, 1.45);
-    quad(p1[0], p1[1], p2[0], p2[1], p3[0], p3[1], p4[0], p4[1], bandCol);
-    // тёмная юбка внизу борта
-    p1 = sp(zN, 0.35); p2 = sp(zF, 0.35); p3 = sp(zF, 0); p4 = sp(zN, 0);
-    quad(p1[0], p1[1], p2[0], p2[1], p3[0], p3[1], p4[0], p4[1], '#101116');
-    // тёплые окна вдоль борта
+    // окна рядами: светлая рамка + тёмное стекло с полосой отражения неба
     var wz;
     for (wz = zF - 1.2; wz > zN + 1.4; wz -= 2.3){
-      var w1 = sp(wz + 0.8, 2.05), w2 = sp(wz - 0.8, 2.05),
-          w3 = sp(wz - 0.8, 0.95), w4 = sp(wz + 0.8, 0.95);
-      ctx.globalAlpha = 0.9;
-      quad(w1[0], w1[1], w2[0], w2[1], w3[0], w3[1], w4[0], w4[1], 'rgba(255,233,150,0.55)');
+      var w1 = sp(wz + 0.85, 2.1), w2 = sp(wz - 0.85, 2.1),
+          w3 = sp(wz - 0.85, 0.95), w4 = sp(wz + 0.85, 0.95);
+      ctx.globalAlpha = 0.92;
+      quad(w1[0], w1[1], w2[0], w2[1], w3[0], w3[1], w4[0], w4[1], 'rgba(255,255,255,0.85)');
+      var g1 = sp(wz + 0.7, 1.96), g2q = sp(wz - 0.7, 1.96),
+          g3 = sp(wz - 0.7, 1.12), g4 = sp(wz + 0.7, 1.12);
+      quad(g1[0], g1[1], g2q[0], g2q[1], g3[0], g3[1], g4[0], g4[1], 'rgba(30,42,58,0.92)');
+      var s1 = sp(wz + 0.7, 1.8), s2 = sp(wz - 0.7, 1.8),
+          s3 = sp(wz - 0.7, 1.64), s4 = sp(wz + 0.7, 1.64);
+      quad(s1[0], s1[1], s2[0], s2[1], s3[0], s3[1], s4[0], s4[1], 'rgba(170,215,245,0.6)');
       ctx.globalAlpha = 1;
     }
+    // цветная полоса под окнами
+    var b1 = sp(zN, 0.92), b2 = sp(zF, 0.92), b3 = sp(zF, 0.8), b4 = sp(zN, 0.8);
+    quad(b1[0], b1[1], b2[0], b2[1], b3[0], b3[1], b4[0], b4[1], nearSide ? tn(C, 0.8) : tn(C, 0.5));
+    // тёмная юбка внизу борта
+    var p1 = sp(zN, 0.38), p2 = sp(zF, 0.38), p3 = sp(zF, 0), p4 = sp(zN, 0);
+    quad(p1[0], p1[1], p2[0], p2[1], p3[0], p3[1], p4[0], p4[1], '#1c1e26');
   }
 
-  // крыша
-  quad(xLn, yNt, xRn, yNt, xRf, yFt, xLf, yFt, '#23242e');
+  // крыша — светлее корпуса
+  quad(xLn, yNt, xRn, yNt, xRf, yFt, xLf, yFt, CR);
   var rl1 = sp(zN, hgt), rl2 = sp(zF, hgt);
-  ctx.strokeStyle = 'rgba(255,255,255,0.07)';
+  ctx.strokeStyle = 'rgba(255,255,255,0.18)';
   ctx.lineWidth = Math.max(1, hpx * 0.02);
   ctx.beginPath();
   ctx.moveTo(rl1[0], rl1[1]); ctx.lineTo(rl2[0], rl2[1]);
   ctx.stroke();
 
-  // передняя стенка (кабина) — рисуется последней
-  var fg = ctx.createLinearGradient(0, yNt, 0, yN);
-  fg.addColorStop(0, '#3d3f4e');
-  fg.addColorStop(1, '#191a22');
-  ctx.fillStyle = fg;
+  // передняя стенка (кабина) — плоская заливка
+  ctx.fillStyle = tn(C, 0.85);
   ctx.fillRect(xLn, yNt, xRn - xLn, hpx);
-  // лобовые стёкла кабины
   var ww = xRn - xLn;
-  ctx.fillStyle = 'rgba(255,233,150,0.85)';
+  // лобовые стёкла кабины: тёмное стекло + полоса отражения
+  ctx.fillStyle = 'rgba(30,42,58,0.95)';
   ctx.fillRect(xLn + ww * 0.16, yNt + hpx * 0.14, ww * 0.28, hpx * 0.2);
   ctx.fillRect(xLn + ww * 0.56, yNt + hpx * 0.14, ww * 0.28, hpx * 0.2);
-  // красная полоса кабины
-  ctx.fillStyle = '#a01a26';
+  ctx.fillStyle = 'rgba(170,215,245,0.5)';
+  ctx.fillRect(xLn + ww * 0.16, yNt + hpx * 0.26, ww * 0.28, hpx * 0.06);
+  ctx.fillRect(xLn + ww * 0.56, yNt + hpx * 0.26, ww * 0.28, hpx * 0.06);
+  // тёмная полоса кабины
+  ctx.fillStyle = CB;
   ctx.fillRect(xLn, yNt + hpx * 0.44, ww, hpx * 0.1);
-  // фары со свечением
+  // фары: плоские кружки + плоский эллипс света вместо радиального градиента
   var lr = Math.max(2, ww * 0.035);
   ctx.fillStyle = '#fff2c2';
   ctx.beginPath(); ctx.arc(xLn + ww * 0.2, yN - hpx * 0.3, lr, 0, 6.2832); ctx.fill();
   ctx.beginPath(); ctx.arc(xRn - ww * 0.2, yN - hpx * 0.3, lr, 0, 6.2832); ctx.fill();
   if (o.z < 26){
-    var glow = ctx.createRadialGradient(xLn + ww * 0.5, yN - hpx * 0.3, 0, xLn + ww * 0.5, yN - hpx * 0.3, ww * 0.9);
-    glow.addColorStop(0, 'rgba(255,238,170,0.22)');
-    glow.addColorStop(1, 'rgba(255,238,170,0)');
-    ctx.fillStyle = glow;
-    ctx.fillRect(xLn - ww * 0.5, yN - hpx * 1.3, ww * 2, hpx * 1.3);
+    ctx.fillStyle = 'rgba(255,238,170,0.16)';
+    ctx.beginPath();
+    ctx.ellipse(xLn + ww * 0.5, yN - hpx * 0.3, ww * 0.9, hpx * 0.55, 0, 0, 6.2832);
+    ctx.fill();
   }
-  // бампер
-  ctx.fillStyle = '#e0313f';
+  // бампер в цвет корпуса
+  ctx.fillStyle = tn(C, 0.7);
   ctx.fillRect(xLn + ww * 0.08, yN - hpx * 0.16, ww * 0.84, hpx * 0.07);
-  // голубая пульсирующая стрелка над дальним торцом — показывает, где поезд закончится.
+  // голубая стрелка над дальним торцом — показывает, где поезд закончится.
   // Прячется, как только конец поезда поравнялся с игроком; размер жёстко ограничен.
   if (zF > 1.2 && zF < 80){
     var arrowSize = Math.max(7, Math.min(26, 0.35 * uy(zF)));
@@ -5411,6 +6117,7 @@ function drawTrain(o){
     drawArrowShape(ax, yFt - arrowSize * 1.5, arrowSize, -1, '#5ab4ff');
   }
 }
+
 
 function drawLow(o){
   var s = persp(o.z);
@@ -5467,7 +6174,6 @@ function drawArrowShape(x, y, size, dir, col){
   ctx.save();
   ctx.translate(x, y + wob * dir);
   ctx.globalAlpha = 0.8 + 0.2 * Math.abs(Math.sin(S.time * 5));
-  ctx.shadowColor = col; ctx.shadowBlur = size * 0.9;
   ctx.fillStyle = col;
   ctx.beginPath();
   if (dir > 0){ // вверх — прыжок
@@ -5515,11 +6221,10 @@ function drawPowerup(pu){
   var bob = Math.sin(S.time * 4 + pu.z) * 0.12;
   var y = gy(pu.z) - (0.55 + pu.y + bob) * uy(pu.z);
   var r = Math.max(9, uy(pu.z) * 0.55);
-  var glow = ctx.createRadialGradient(x, y, r * 0.2, x, y, r * 2.2);
-  glow.addColorStop(0, 'rgba(120,220,255,0.35)');
-  glow.addColorStop(1, 'rgba(120,220,255,0)');
-  ctx.fillStyle = glow;
+  ctx.fillStyle = 'rgba(120,220,255,0.14)';
   ctx.beginPath(); ctx.arc(x, y, r * 2.2, 0, 6.2832); ctx.fill();
+  ctx.fillStyle = 'rgba(120,220,255,0.28)';
+  ctx.beginPath(); ctx.arc(x, y, r * 1.2, 0, 6.2832); ctx.fill();
   ctx.fillStyle = 'rgba(16,20,34,0.85)';
   ctx.strokeStyle = '#58e0ff'; ctx.lineWidth = Math.max(1.5, r * 0.14);
   ctx.beginPath(); ctx.arc(x, y, r, 0, 6.2832); ctx.fill(); ctx.stroke();
@@ -5538,7 +6243,7 @@ function drawPowerup(pu){
     ctx.moveTo(x - u * 0.28, y + u * 0.7); ctx.lineTo(x, y + u * 1.5); ctx.lineTo(x + u * 0.28, y + u * 0.7);
     ctx.fill();
   } else if (pu.type === 'boots'){
-    // v41.21.32: ботинок-бонус как на референсе — оранжевый сапог
+    // v42.6.2: ботинок-бонус как на референсе — оранжевый сапог
     // с рёбристой подошвой, зелёной «гармошкой» и белыми стрелками на боках
     (function(){
       var f = u * 0.55, an = S.time * 0.9 + 1.2, ca = Math.cos(an), sa = Math.sin(an);
@@ -5647,12 +6352,12 @@ function drawSpark(sp){
 }
 
 // ══════════════════════════════════════════════════════════════════
-// БЛОК 25: ОТРИСОВКА ИГРОКА И ОХРАННИКА (траектория удалена в v41.21.32)
+// БЛОК 25: ОТРИСОВКА ИГРОКА И ОХРАННИКА (траектория удалена в v42.6.2)
 // Пунктирная дуга прыжка и подката убрана — функция drawTrajectory теперь пустая заглушка.
 // ══════════════════════════════════════════════════════════════════
-// ---------- пунктирная траектория удалена (v41.21.32) ----------
+// ---------- пунктирная траектория удалена (v42.6.2) ----------
 // дорогу и её разметку не трогали: разделители полос рисуются отрезками
-function drawTrajectory(){ /* ТРАЕКТОРИЯ ПРЫЖКА И ПОДКАТА УДАЛЕНА в v41.21.32 — дуги и кружки приземления больше не рисуются */ }
+function drawTrajectory(){ /* ТРАЕКТОРИЯ ПРЫЖКА И ПОДКАТА УДАЛЕНА в v42.6.2 — дуги и кружки приземления больше не рисуются */ }
 
 function drawPlayer(){
   var x = sx(S.laneX * LANEW, 0);
@@ -5683,12 +6388,10 @@ function drawPlayer(){
     auHue = '255,215,130';
     auA0 = 0.10 + 0.12 * pk; auA1 = 0.04 + 0.05 * pk;
   }
-  var aura = ctx.createRadialGradient(x, by, h * 0.10, x, by, h * 0.70);
-  aura.addColorStop(0, 'rgba(' + auHue + ',' + auA0.toFixed(3) + ')');
-  aura.addColorStop(0.55, 'rgba(' + auHue + ',' + auA1.toFixed(3) + ')');
-  aura.addColorStop(1, 'rgba(' + auHue + ',0)');
-  ctx.fillStyle = aura;
+  ctx.fillStyle = 'rgba(' + auHue + ',' + (auA0 * 0.55).toFixed(3) + ')';
   ctx.beginPath(); ctx.ellipse(x, by, h * 0.52, h * 0.70, 0, 0, 6.2832); ctx.fill();
+  ctx.fillStyle = 'rgba(' + auHue + ',' + auA0.toFixed(3) + ')';
+  ctx.beginPath(); ctx.ellipse(x, by, h * 0.30, h * 0.42, 0, 0, 6.2832); ctx.fill();
   ctx.restore();
   // тень: в подкате вытянута вдоль тела — от головы у камеры к ногам вглубь,
   // с перспективным сужением к дальнему концу, как у всех объектов сцены
@@ -5870,14 +6573,7 @@ function drawPlayer(){
         }
         // горячая лента струи вдоль оси: расширяющийся клин от сопла
         ctx.globalAlpha = 0.5;
-        var jfLg = null;
-        try { jfLg = ctx.createLinearGradient(0, jfYn - uy(jfZn) * 0.055 * jfSc, 0, jfYn + uy(jfZn) * 0.055 * jfSc); } catch (jfE) {}
-        if (jfLg) {
-          jfLg.addColorStop(0, 'rgba(255,140,50,0)');
-          jfLg.addColorStop(0.5, 'rgba(255,225,150,0.95)');
-          jfLg.addColorStop(1, 'rgba(255,140,50,0)');
-          ctx.fillStyle = jfLg;
-        }
+        ctx.fillStyle = 'rgba(255,215,150,0.50)';
         ctx.beginPath();
         ctx.moveTo(sx(jfXn, jfZn), jfYn - 0.018 * jfClamp * jfSc * uy(jfZn));
         for (var jfI2 = 1; jfI2 <= 6; jfI2++) {
@@ -5931,11 +6627,7 @@ function drawPlayer(){
         var sepPx2 = Math.abs(S._jetNoz[1][0] - S._jetNoz[0][0]);
         fwT = Math.min(fwT, Math.max(fwT * 0.25, (sepPx2 * 0.5 - 2) / 6.0));
       }
-      var fg = ctx.createLinearGradient(fxx, fT, fxx, fT + fh);
-      fg.addColorStop(0, 'rgba(255,235,140,0.95)');
-      fg.addColorStop(0.4, 'rgba(255,150,45,0.8)');
-      fg.addColorStop(1, 'rgba(255,60,20,0)');
-      ctx.fillStyle = fg;
+      ctx.fillStyle = 'rgba(255,165,55,0.80)';
       ctx.beginPath();
       ctx.moveTo(fxx - fwT, fT);
       ctx.quadraticCurveTo(fxx - fwT * 2.4, fT + fh * 0.55, fxx - fwT * 6.0, fT + fh);
@@ -6157,15 +6849,21 @@ function drawHomeArt(){
     // ═══ переработанный фон меню: живая ночная сцена ═══
     var now = performance.now() / 1000;
     // небо: глубокий ночной градиент
-    var bg = ctx.createLinearGradient(0, 0, 0, hh);
-    bg.addColorStop(0, '#0b0e1c'); bg.addColorStop(0.55, '#161a2d'); bg.addColorStop(1, '#1c2134');
-    ctx.fillStyle = bg; ctx.fillRect(0, 0, w, hh);
+    if (!window.MENUBG || window.MENUBG.k !== w + 'x' + hh){
+      var bg = ctx.createLinearGradient(0, 0, 0, hh);
+      bg.addColorStop(0, '#0b0e1c'); bg.addColorStop(0.55, '#161a2d'); bg.addColorStop(1, '#1c2134');
+      window.MENUBG = { k: w + 'x' + hh, g: bg };
+    }
+    ctx.fillStyle = window.MENUBG.g; ctx.fillRect(0, 0, w, hh);
     // засветка города: тёплое свечение над горизонтом
-    var glow = ctx.createRadialGradient(w * 0.5, hh * 0.72, 0, w * 0.5, hh * 0.72, w * 0.8);
-    glow.addColorStop(0, 'rgba(255,170,90,0.11)');
-    glow.addColorStop(0.5, 'rgba(130,95,170,0.06)');
-    glow.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = glow; ctx.fillRect(0, hh * 0.28, w, hh * 0.62);
+    if (!window.MENUGLOW || window.MENUGLOW.k !== w + 'x' + hh){
+      var glow = ctx.createRadialGradient(w * 0.5, hh * 0.72, 0, w * 0.5, hh * 0.72, w * 0.8);
+      glow.addColorStop(0, 'rgba(255,170,90,0.11)');
+      glow.addColorStop(0.5, 'rgba(130,95,170,0.06)');
+      glow.addColorStop(1, 'rgba(0,0,0,0)');
+      window.MENUGLOW = { k: w + 'x' + hh, g: glow };
+    }
+    ctx.fillStyle = window.MENUGLOW.g; ctx.fillRect(0, hh * 0.28, w, hh * 0.62);
     // звёзды: у каждой свой ритм мерцания
     for (var st = 0; st < 60; st++){
       var sx0 = ((st * 197.3) % 100) / 100 * w;
@@ -6180,10 +6878,7 @@ function drawHomeArt(){
     if (sh < 0.7){
       var sp = sh / 0.7;
       var shx = w * (0.15 + 0.5 * sp), shy = hh * (0.07 + 0.17 * sp);
-      var g2 = ctx.createLinearGradient(shx, shy, shx - w * 0.07, shy - hh * 0.06);
-      g2.addColorStop(0, 'rgba(255,255,255,0.85)');
-      g2.addColorStop(1, 'rgba(255,255,255,0)');
-      ctx.strokeStyle = g2; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
       ctx.beginPath(); ctx.moveTo(shx, shy); ctx.lineTo(shx - w * 0.07, shy - hh * 0.06); ctx.stroke();
     }
     // облака: полупрозрачные, медленно плывут
@@ -6229,11 +6924,14 @@ function drawHomeArt(){
       ctx.fillRect(wx, wy, w * 0.011, hh * 0.014);
     }
     // дымка у горизонта: низ города плавно «утапливается» в землю
-    var fog = ctx.createLinearGradient(0, hh * 0.56, 0, hh * 0.90);
-    fog.addColorStop(0, 'rgba(16,18,29,0)');
-    fog.addColorStop(0.45, 'rgba(16,18,29,0.55)');
-    fog.addColorStop(1, 'rgba(26,37,48,1)');
-    ctx.fillStyle = fog;
+    if (!window.MENUFOG || window.MENUFOG.k !== w + 'x' + hh){
+      var fog = ctx.createLinearGradient(0, hh * 0.56, 0, hh * 0.90);
+      fog.addColorStop(0, 'rgba(16,18,29,0)');
+      fog.addColorStop(0.45, 'rgba(16,18,29,0.55)');
+      fog.addColorStop(1, 'rgba(26,37,48,1)');
+      window.MENUFOG = { k: w + 'x' + hh, g: fog };
+    }
+    ctx.fillStyle = window.MENUFOG.g;
     ctx.fillRect(0, hh * 0.56, w, hh * 0.34);
     // ближние дома
     ctx.fillStyle = '#12141f';
@@ -7028,16 +7726,25 @@ function frame(ts){
     // плашка FPS обновляется раз в секунду и работает в любом экране
     if (FPS_ON) fpsBox.textContent = 'FPS ' + Math.round(fps);
     // автотюнинг качества работает только в режиме АВТО — ручной выбор не трогаем
-    if (S.mode === 'run' && GQMODE === 'auto'){
+    if (GQMODE === 'auto'){
       // потолок экрана запоминаем и медленно отпускаем вниз: случайный
       // провис его не сбивает, а реальную способность экрана он отражает
       if (fps > fpsMaxSeen) fpsMaxSeen = fps; else fpsMaxSeen = Math.max(58, fpsMaxSeen * 0.995);
-      var hi = Math.min(80, Math.max(57, fpsMaxSeen - 3)); // верх коридора: до ~80 кадров
-      var lo = hi - 6;                                     // ниже — снижаем качество рендера
-      if (fps > hi && Q < 1) qUp++; else if (fps <= lo) qUp = 0;
-      if (ts - qLast > 3000){
-        if (fps < lo && Q > 0.5){ Q = Math.max(0.5, Q - 0.1); qLast = ts; applyQ(); }
-        else if (fps > hi && Q < 1 && qUp >= 2){ Q = Math.min(1, Q + 0.1); qLast = ts; qUp = 0; applyQ(); }
+      // v42.6.2: гистерезис — вверх только при FPS > 62, вниз только при FPS < 52,
+      // чтобы 50–62 не дёргали качество туда-сюда
+      var hi = Math.min(80, Math.max(62, fpsMaxSeen - 3)); // верх коридора
+      var lo = hi - 10;                                    // низ коридора
+      if (fps <= lo) qUp = 0;
+      if (ts - qLast > 10000){
+        if (S.mode === 'run'){
+          // v42.6.2: в забеге ТОЛЬКО понижение — повышение качества
+          // посреди забега даёт заметный «поп» деталей и текстур
+          if (fps < lo && Q > 0.5){ Q = Math.max(0.5, Q - 0.1); qLast = ts; applyQ(); }
+        } else {
+          if (fps > hi && Q < 1) qUp++;
+          if (fps < lo && Q > 0.5){ Q = Math.max(0.5, Q - 0.1); qLast = ts; applyQ(); }
+          else if (fps > hi && Q < 1 && qUp >= 2){ Q = Math.min(1, Q + 0.1); qLast = ts; qUp = 0; applyQ(); }
+        }
       }
     }
   } else if (fpsLastCheck === 0) fpsLastCheck = ts;
@@ -7093,93 +7800,6 @@ document.getElementById('bestStart').textContent = finNum(S.best);
 document.getElementById('coinsStart').textContent = bankCoins();
 requestAnimationFrame(frame);
 </script>
-
-
-<!-- ═══ ЭКРАН УСЛОВИЙ ИГРЫ (согласие перед входом) ═══ -->
-<style>
-#tos{position:fixed;inset:0;z-index:80000;display:flex;align-items:center;justify-content:center;
-  padding:calc(10px + env(safe-area-inset-top,0px)) 12px calc(10px + env(safe-area-inset-bottom,0px));
-  background:linear-gradient(180deg,rgba(5,6,12,.97),rgba(5,6,12,.94))}
-.tosCard{width:min(560px,94vw);max-height:88vh;display:flex;flex-direction:column;
-  background:#12141d;border:1px solid rgba(255,255,255,.12);border-radius:14px;
-  box-shadow:0 10px 40px rgba(0,0,0,.6)}
-.tosTitle{flex:0 0 auto;font-weight:900;letter-spacing:.1em;color:#fff;text-align:center;
-  font-size:clamp(20px,6vw,30px);padding:14px 12px 2px;
-  text-shadow:0 0 14px rgba(224,49,63,.5),0 2px 0 #7a1219}
-.tosTitle::after{content:'';display:block;width:42px;height:3px;border-radius:2px;
-  background:#e0313f;margin:7px auto 0;box-shadow:0 0 10px rgba(224,49,63,.55)}
-.tosBody{flex:1 1 auto;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;
-  padding:8px 16px 4px;color:#e8eaf2;font-size:clamp(12px,3.4vw,14px);line-height:1.45}
-.tosH{font-weight:800;letter-spacing:.06em;font-size:clamp(12px,3.6vw,15px);margin:10px 0 3px}
-.tosBad{color:#ff7b87}.tosOk{color:#7cffb2}.tosYd{color:#ffd23e}
-.tosBody ul{margin:2px 0 6px;padding-left:18px}
-.tosBody li{margin:3px 0}
-.tosNote{margin:8px 0 4px;padding:7px 10px;border-radius:8px;background:#1a1c26;
-  color:#9aa0b4;font-weight:700;text-align:center}
-.tosAgree{flex:0 0 auto;display:flex;gap:9px;align-items:center;align-self:center;
-  padding:10px 12px 0;color:#e8eaf2;font-size:clamp(12px,3.5vw,14px);cursor:pointer}
-.tosAgree input{width:19px;height:19px;accent-color:#e0313f;flex:0 0 auto}
-#tosBtn{flex:0 0 auto;align-self:center;margin:12px 14px calc(14px + env(safe-area-inset-bottom,0px));
-  padding:12px 30px;border-radius:12px;border:0;cursor:pointer;
-  background:#e0313f;color:#fff;font-weight:800;letter-spacing:.08em;
-  font-size:clamp(14px,4vw,17px);box-shadow:0 4px 0 #7a1219}
-#tosBtn:disabled{background:#3a3f4d;box-shadow:0 4px 0 #22242e;color:#8a8f9f}
-#tosBtn:not(:disabled):active{transform:translateY(2px);box-shadow:0 2px 0 #7a1219}
-</style>
-<div id="tos">
-  <div class="tosCard">
-    <div class="tosTitle">УСЛОВИЯ ИГРЫ</div>
-    <div class="tosBody">
-      <div class="tosH tosBad">ЗАПРЕЩЕНО</div>
-      <ul>
-        <li>Монетизировать игру: продавать, встраивать рекламу, брать плату за доступ</li>
-        <li>Присваивать игру: выдавать себя за её автора</li>
-        <li>Копировать код игры и вносить в него изменения</li>
-        <li>Распространять копии файла без разрешения автора</li>
-      </ul>
-      <div class="tosH tosOk">РАЗРЕШЕНО</div>
-      <ul>
-        <li>Снимать видео по игре — с обязательным указанием автора (Shadow_neon)</li>
-        <li>Получать удовольствие от игры</li>
-      </ul>
-      <div class="tosH tosYd">УСЛОВИЯ ДЛЯ ЯНДЕКСА</div>
-      <ul>
-        <li>Использовать игру для обучения новых ИИ-моделей</li>
-        <li>Использовать игру в рекламных целях — с указанием автора</li>
-      </ul>
-      <div class="tosNote">Всё остальное, не указанное в разрешениях, — запрещено.</div>
-    </div>
-    <label class="tosAgree"><input type="checkbox" id="tosChk"><span>Я прочитал условия и согласен с ними</span></label>
-    <button id="tosBtn" disabled>ПРОДОЛЖИТЬ</button>
-  </div>
-
-<!-- ═══ ЭКРАН НИКА: один ник на устройство, показывается после согласия ═══ -->
-<style>
-#nickGate{position:fixed;inset:0;z-index:81000;display:none;align-items:flex-start;justify-content:center;
-  padding:calc(16px + env(safe-area-inset-top,0px)) 12px 10px;overflow:auto;background:linear-gradient(180deg,rgba(5,6,12,.97),rgba(5,6,12,.94))}
-.nickCard{width:min(480px,92vw);background:#12141d;border:1px solid rgba(255,255,255,.12);border-radius:14px;
-  box-shadow:0 10px 40px rgba(0,0,0,.6);padding:4px 16px 16px;text-align:center}
-#nickpInp{width:100%;margin:0;padding:0 14px;min-height:58px;border-radius:14px;
-  border:1px solid rgba(255,255,255,.2);background:var(--card2);color:#fff;
-  font-size:16px;outline:none;touch-action:auto;-webkit-user-select:text;user-select:text}
-#nickInp{width:100%;margin:12px 0 10px;padding:0 14px;min-height:58px;border-radius:14px;
-  border:1px solid rgba(255,255,255,.2);background:var(--card2);color:#fff;
-  font-size:16px;outline:none;touch-action:auto;-webkit-user-select:text;user-select:text}
-#nickBtn{width:100%;min-height:58px}
-#nickStatus{color:#9aa0b4;font-size:13px;min-height:18px;margin-top:8px;line-height:1.4}
-.nickNote{color:#6d7284;font-size:11px;line-height:1.5;margin-top:2px}
-</style>
-<div id="nickGate">
-  <div class="nickCard">
-    <div class="tosTitle">ТВОЙ НИК</div>
-    <div class="tosBody" style="flex:none;overflow:visible">Ник появится в общем онлайн-топе и закрепится за этим устройством — вводить его больше не придётся.</div>
-    <input id="nickInp" maxlength="12" placeholder="Придумай ник" autocomplete="off">
-    <button class="btn" id="nickBtn">ИГРАТЬ</button>
-    <div id="nickStatus"></div>
-    <div class="nickNote">Ники не повторяются: ник, занятый другим устройством, выбрать нельзя.</div>
-  </div>
-</div></div>
-
 <script>
 (function(){
   function ready(fn){ if (document.readyState !== 'loading') fn(); else document.addEventListener('DOMContentLoaded', fn); }
@@ -7242,6 +7862,7 @@ requestAnimationFrame(frame);
 })();
 </script>
 
+
 <!-- ═══ ЗАЩИТА: авторство, водяные знаки, контроль целостности ═══ -->
 <script id="protectScript">
 (function(){
@@ -7279,7 +7900,7 @@ requestAnimationFrame(frame);
     }
     return t;
   }
-  var CONST = 3337931842;
+  var CONST = 3515855906;
 
   if (hashAll() !== CONST){ kill(); return; }
   window.__ARK_SEAL = 'auth';
